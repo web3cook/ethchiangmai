@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { toFunctionSelector, type Abi, type AbiFunction } from "viem";
 import { describe, expect, it } from "vitest";
-import { escrowAbi, mockArbitratorAbi } from "@/lib/chain/abi";
+import { escrowAbi, mockArbitratorAbi, usdcAbi } from "@/lib/chain/abi";
 
 // CONTRACTS_ABI_DIR points at another copy of the contracts, if needed.
 const dir = process.env.CONTRACTS_ABI_DIR ?? path.resolve(import.meta.dirname, "../../contracts/abi");
@@ -13,6 +13,7 @@ describe.skipIf(!existsSync(dir))("our ABI matches the published contracts", () 
   it.each([
     ["SprintEscrow", escrowAbi],
     ["MockArbitrator", mockArbitratorAbi],
+    ["TestUSDC", usdcAbi],
   ] as [string, Abi][])("%s", (name, ours) => {
     const published = JSON.parse(readFileSync(path.join(dir, `${name}.json`), "utf8")) as Abi;
     for (const item of ours) {

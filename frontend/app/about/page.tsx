@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { PageHead } from "@/components/ui";
-import { MONEY_NOTE } from "@/lib/network";
+import { MONEY_NOTE, TOKEN_NOTE } from "@/lib/network";
 
 export default function AboutPage() {
   return (
@@ -25,6 +25,7 @@ export default function AboutPage() {
       <h2>What to know</h2>
       <ul>
         <li>{MONEY_NOTE}</li>
+        <li>{TOKEN_NOTE}</li>
         <li>“Demo clock” means a shorter review period than the normal 3 days.</li>
         <li>“Mock” means the ruling comes from our demo contract and not from a Kleros juror.</li>
         <li>Planned next: human jurors for disputes that need them.</li>

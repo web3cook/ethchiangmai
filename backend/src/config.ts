@@ -13,6 +13,7 @@ function int(name: string, fallback: number): number {
 
 export interface Deployment {
   escrow: Address
+  usdc: Address
   startBlock: bigint
 }
 
@@ -36,10 +37,11 @@ export function readDeployment(path: string | undefined): Deployment | null {
     return undefined
   }
   const escrow = pick('ESCROW_ADDRESS', 'SprintEscrow', 'sprintEscrow', 'escrow')
-  if (!escrow) return null
+  const usdc = pick('USDC_ADDRESS', 'TestUSDC', 'testUSDC', 'testUsdc', 'usdc')
+  if (!escrow || !usdc) return null
   const block = env('START_BLOCK') ?? file['startBlock'] ?? file['deploymentBlock'] ?? file['blockNumber'] ?? file['block']
   if (block === undefined) throw new Error('The addresses file has no start block. Set START_BLOCK')
-  return { escrow, startBlock: BigInt(block as string | number) }
+  return { escrow, usdc, startBlock: BigInt(block as string | number) }
 }
 
 function readKey(): string | undefined {

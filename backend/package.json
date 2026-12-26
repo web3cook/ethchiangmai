@@ -10,9 +10,11 @@
     "dev": "tsx watch --env-file-if-exists=.env src/index.ts",
     "start": "tsx --env-file-if-exists=.env src/index.ts",
     "db:migrate": "tsx --env-file-if-exists=.env src/db/migrate.ts",
+    "github:key": "tsx scripts/github-key.ts",
+    "github:check": "tsx --env-file-if-exists=.env scripts/github-check.ts",
     "types": "openapi-typescript openapi.yaml -o src/api-types.ts",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src test",
+    "lint": "eslint src test scripts",
     "test": "vitest run --exclude test/e2e.test.ts",
     "test:e2e": "vitest run test/e2e.test.ts"
   },

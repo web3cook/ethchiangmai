@@ -94,7 +94,7 @@ export function RoadmapForm({
         { ...saved, ...wanted },
         {
           roadmapId: saved.id,
-          escrowAddress: "0x",
+          escrowAddress: "0x", usdcAddress: "",
           terms: saved.terms,
           agentSignature: "0x",
           jobCost: saved.jobCost,
@@ -168,7 +168,7 @@ export function RoadmapForm({
             <Field label="DUE">
               <input className="input" type="datetime-local" value={t.due} onChange={(e) => change(t.key, { due: e.target.value })} />
             </Field>
-            <Field label="COST IN XDAI" error={!!t.cost && !parseMoney(t.cost) && "Use a number such as 25 or 25.50."}>
+            <Field label="COST IN TEST USDC" error={!!t.cost && !parseMoney(t.cost) && "Use a number such as 25 or 25.50."}>
               <input className="input" inputMode="decimal" value={t.cost} onChange={(e) => change(t.key, { cost: e.target.value })} />
             </Field>
           </div>

@@ -6,7 +6,7 @@ import { DEMO_USER, DEMO_WORKER } from "@/lib/sim/seed";
 export const U = DEMO_USER.address as Address;
 export const W = DEMO_WORKER.address as Address;
 const DAY = 86_400_000;
-export const usd = (n: number) => String(BigInt(n) * 10n ** 18n);
+export const usd = (n: number) => String(BigInt(n) * 10n ** 6n);
 const on = () => undefined;
 
 /** Two wallets, a clock that can be moved, and helpers that act like the screens do. */

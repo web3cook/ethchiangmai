@@ -1,10 +1,11 @@
 # contracts
 
-The escrow that holds job payments and decides who is paid. Built with Foundry for Gnosis mainnet. **Unaudited prototype that holds real xDAI. Use small amounts only.**
+The escrow that holds job payments and decides who is paid. Built with Foundry for Gnosis mainnet. Jobs are paid in test USDC with no value. **Dispute stakes are real xDAI, and this is an unaudited prototype.**
 
 | Contract | Purpose |
 |---|---|
 | `SprintEscrow` | Holds payments and stakes, and applies every money rule. The agreed interface is `src/interfaces/ISprintEscrow.sol` |
+| `TestUSDC` | Test money with no value. Anyone can create it with `mint` |
 | `MockArbitrator` | **Mock** for the demo. Its owner picks the ruling. It has the same interface as Kleros |
 
 ## Set up and test
@@ -28,13 +29,14 @@ GNOSIS_RPC_URL=https://rpc.gnosischain.com forge test --match-contract KlerosFor
 ## What other folders use
 
 - `abi/*.json`: one plain ABI array for each contract. Run `./export-abi.sh` after any contract change.
-- `deployments/100.json`: written by the deploy script. Keys: `chainId`, `startBlock`, `SprintEscrow`, `MockArbitrator`, `KlerosLiquid`, `courtId`, `jurors`, `metaEvidenceUri`. Read events from `startBlock`.
+- `deployments/100.json`: written by the deploy script. Keys: `chainId`, `startBlock`, `SprintEscrow`, `TestUSDC`, `MockArbitrator`, `KlerosLiquid`, `courtId`, `jurors`, `metaEvidenceUri`. Read events from `startBlock`.
 
 **Not deployed yet**, so that file does not exist.
 
 ## Rules that are easy to miss
 
-- All amounts are native xDAI in wei. `fundSprint` needs exactly the job cost plus the platform fee.
+- Job costs, platform fees and splits are in test USDC units (6 decimals). Stakes and the juror fee are in wei of xDAI (18 decimals).
+- The user approves the job cost plus the platform fee on `TestUSDC` before `fundSprint`.
 - A split is how much of the submitted amount goes to the agent. The user gets the rest.
 - The last second of a deadline, review period or reply period still counts as in time.
 - A sprint whose deadline has passed stays `Active` until someone calls `endSprint`. Until then `approvePayment`, `raiseDispute` and `release` fail with `WrongStatus`. Anyone can call `endSprint`.
@@ -65,7 +67,13 @@ This writes `deployments/31337.json`, which git ignores. `KlerosLiquid` is a sta
 1. Upload `template/policy.md` to IPFS.
 2. In a copy of `template/meta-evidence.json`, replace `__POLICY_URI__` with `/ipfs/<hash of the policy>`. Upload that copy too.
 3. Copy `.env.example` to `.env` and set `META_EVIDENCE_URI` to `/ipfs/<hash of that copy>`. Decide who holds `MOCK_RULER`, because that wallet gives the demo rulings.
-4. Store the deployer key in an encrypted keystore. Never put it in a file or a chat.
+4. Make a new deployer wallet, saved in an encrypted keystore. It asks for a password and shows only the address, which is where to send the xDAI.
+
+```bash
+./new-wallet.sh deployer
+```
+
+   If you already have a wallet for this, import its key instead. Never put the key in a file or a chat.
 
 ```bash
 cast wallet import deployer --interactive

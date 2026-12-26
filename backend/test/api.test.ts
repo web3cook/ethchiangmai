@@ -188,11 +188,11 @@ test('US-14: a roadmap is hidden until it is signed, and the signature must be r
   expect((await agent.call('POST', path, { ...bad, goal: undefined })).body.error.fields).toEqual(['goal'])
   expect(await user.refused('POST', path, roadmapInput(['5']))).toBe('NOT_ALLOWED')
 
-  const draft = await agent.ok<Api['Roadmap']>('POST', path, roadmapInput(['60000000000000000000', '40000000000000000001']))
-  expect(draft).toMatchObject({ version: 1, status: 'unsigned', jobCost: '100000000000000000001', platformFee: '1000000000000000000', signature: null })
+  const draft = await agent.ok<Api['Roadmap']>('POST', path, roadmapInput(['60000000', '40000001']))
+  expect(draft).toMatchObject({ version: 1, status: 'unsigned', jobCost: '100000001', platformFee: '1000000', signature: null })
   expect(draft.roadmapHash).toBe(hashOf(draft.canonicalJson))
   expect(JSON.parse(draft.canonicalJson)).toMatchObject({ roadmapId: draft.id, version: 1, goal: 'A working page', tasks: draft.tasks })
-  expect(draft.terms).toMatchObject({ user: user.address, agent: agent.address, hiringType: 0, arbitrator: 1, reviewPeriod: 60, taskCosts: ['60000000000000000000', '40000000000000000001'], roadmapHash: draft.roadmapHash })
+  expect(draft.terms).toMatchObject({ user: user.address, agent: agent.address, hiringType: 0, arbitrator: 1, reviewPeriod: 60, taskCosts: ['60000000', '40000001'], roadmapHash: draft.roadmapHash })
   expect(draft.terms.deadline * 1000).toBe(Date.parse(draft.deadline))
 
   expect((await user.ok<{ items: unknown[] }>('GET', path)).items).toEqual([])
@@ -213,7 +213,7 @@ test('US-05: approve, ask for changes, reject, and a new version clears an appro
   const v1 = await sendRoadmap(agent, job.id, chain.escrow, roadmapInput(['1000000', '2000000']))
   expect(await agent.refused('POST', `/roadmaps/${v1.id}/approve`)).toBe('NOT_ALLOWED')
   expect(await user.ok<Api['Funding']>('POST', `/roadmaps/${v1.id}/approve`)).toMatchObject({
-    escrowAddress: chain.escrow, terms: v1.terms, agentSignature: v1.signature, jobCost: '3000000', platformFee: '0', total: '3000000',
+    escrowAddress: chain.escrow, usdcAddress: chain.usdc, terms: v1.terms, agentSignature: v1.signature, jobCost: '3000000', platformFee: '0', total: '3000000',
   })
   const v2 = await sendRoadmap(agent, job.id, chain.escrow, roadmapInput(['4000000']))
   expect(v2.version).toBe(2)

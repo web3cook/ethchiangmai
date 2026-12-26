@@ -285,7 +285,7 @@ test('Kleros disputes need IPFS, and show the stage and the vote so far', async 
 
 test('US-11: next month, and ending a retainer', async () => {
   const h = await hireAndFund(chain, 1n, ['5'], { hiringType: 'retainer', wantedBy: undefined })
-  expect(h.roadmap.platformFee).toBe('500000000000000000')
+  expect(h.roadmap.platformFee).toBe('500000')
   const next = await sendRoadmap(h.agent, h.job.id, chain.escrow, roadmapInput(['7']))
   expect(next.sprintId).not.toBe(h.roadmap.sprintId)
   let job = await h.user.ok<Api['Job']>('POST', `/jobs/${h.job.id}/end`)
@@ -308,7 +308,7 @@ test('a rejected next month keeps the retainer open', async () => {
 
 test('US-04, US-07, US-23: repository, files, issues, retry and merges, against a stand-in for GitHub', async () => {
   services.github = github
-  const h = await hireAndFund(chain, 1n, ['5', '1500000000000000000'], {}, {})
+  const h = await hireAndFund(chain, 1n, ['5', '1500000'], {}, {})
   const upload = (): FormData => { const f = new FormData(); f.append('file', new Blob(['hello']), '../ü note.txt'); return f }
   expect(await h.user.refused('POST', `/jobs/${h.job.id}/files`, upload())).toBe('GITHUB_UNAVAILABLE')
 
@@ -324,7 +324,7 @@ test('US-04, US-07, US-23: repository, files, issues, retry and merges, against 
   expect(s.issuesStatus).toBe('ready')
   expect(github.issues).toHaveLength(2)
   expect(github.issues[1]!.body).toContain('Criterion 1')
-  expect(github.issues[1]!.body).toContain('1.5 xDAI')
+  expect(github.issues[1]!.body).toContain('1.5 test USDC')
 
   const file = await h.user.ok<Api['File']>('POST', `/jobs/${h.job.id}/files`, upload())
   expect(file).toMatchObject({ name: 'ü note.txt', sizeBytes: 5, isPublic: true })

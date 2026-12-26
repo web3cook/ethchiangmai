@@ -3,12 +3,12 @@
 import { Modal } from "@/components/Modal";
 import { ActionError } from "@/components/ui";
 import type { Funding, Job, Roadmap } from "@/lib/api/types";
-import { ESCROW_ADDRESS } from "@/lib/config";
+import { ESCROW_ADDRESS, USDC_ADDRESS } from "@/lib/config";
 import { dateTime, duration, money } from "@/lib/format";
 import { useAction, useBalance } from "@/lib/hooks";
 import { fundingProblems } from "@/lib/rules";
 import { useServices } from "@/lib/services";
-import { REAL_MONEY, TOP_UP } from "@/lib/network";
+import { COIN, GET_TOKENS, TOKEN_NOTE } from "@/lib/network";
 
 export function PayModal({
   job,
@@ -36,7 +36,7 @@ export function PayModal({
           roadmap,
           funding,
           job,
-          mode === "live" ? { escrow: ESCROW_ADDRESS } : {},
+          mode === "live" ? { escrow: ESCROW_ADDRESS, usdc: USDC_ADDRESS } : {},
           Date.now(),
         );
         if (problems.length) throw new Error(`Not paid, to keep you safe. ${problems.join(" ")}`);
@@ -71,11 +71,11 @@ export function PayModal({
         </div>
       </div>
       <ul className="small">
-        {REAL_MONEY && (
-          <li>
-            <strong>{REAL_MONEY}</strong> Your wallet adds a small network fee.
-          </li>
-        )}
+        <li>
+          <strong>{TOKEN_NOTE}</strong>
+          {mode === "live" &&
+            ` Your wallet asks twice, first to allow the payment and then to pay, and adds small network fees in ${COIN}, which is real money.`}
+        </li>
         <li>The roadmap is fixed once you pay, whatever is said in chat.</li>
         <li>
           Work ends by {dateTime(roadmap.deadline)}. You then have {duration(funding.terms.reviewPeriod * 1000)} to
@@ -86,7 +86,7 @@ export function PayModal({
       </ul>
       {short && (
         <div className="notice bad">
-          Your wallet has {money(balance.data!)}, which is not enough. {TOP_UP}
+          Your wallet has {money(balance.data!)}, which is not enough. {GET_TOKENS}
         </div>
       )}
       <ActionError action={action} />

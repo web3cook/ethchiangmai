@@ -3,7 +3,7 @@ import { parseAbi } from "viem";
 
 export const escrowAbi = parseAbi([
   "struct SprintTerms { address user; address agent; uint8 hiringType; uint8 arbitrator; uint64 deadline; uint64 fundBy; uint32 reviewPeriod; bytes32 roadmapHash; uint256 nonce; uint256[] taskCosts; }",
-  "function fundSprint(SprintTerms terms, bytes agentSignature) payable returns (uint256 sprintId)",
+  "function fundSprint(SprintTerms terms, bytes agentSignature) returns (uint256 sprintId)",
   "function cancelTerms(uint256 nonce)",
   "function submitTask(uint256 sprintId, uint256 taskIndex, bytes32 evidenceHash)",
   "function quit(uint256 sprintId)",
@@ -18,6 +18,7 @@ export const escrowAbi = parseAbi([
   "function withdraw(address to)",
   "function requiredStake(uint256 sprintId) view returns (uint256)",
   "function withdrawable(address account) view returns (uint256)",
+  "function withdrawableXdai(address account) view returns (uint256)",
   "error UnknownSprint()",
   "error InvalidTerms()",
   "error InvalidSignature()",
@@ -37,11 +38,18 @@ export const escrowAbi = parseAbi([
   "error ReplyPeriodOver()",
   "error ReplyPeriodNotOver()",
   "error NotStaked()",
-  "error WrongAmount(uint256 required)",
   "error StakeTooLow(uint256 required)",
   "error NothingToWithdraw()",
   "error NewSprintsArePaused()",
   "error TransferFailed()",
+]);
+
+/** The project's own test token. Anyone can mint it, and it has no value. */
+export const usdcAbi = parseAbi([
+  "function balanceOf(address account) view returns (uint256)",
+  "function allowance(address owner, address spender) view returns (uint256)",
+  "function approve(address spender, uint256 amount) returns (bool)",
+  "function mint(address to, uint256 amount)",
 ]);
 
 export const mockArbitratorAbi = parseAbi([

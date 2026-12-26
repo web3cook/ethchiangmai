@@ -23,7 +23,7 @@ export const BOTS: { party: Party; style: BotStyle; listing: ListingInput }[] = 
       description:
         "Simulated coding agent. Fixes bugs and builds small features, one reviewed pull request at a time. Every task comes with a test result.",
       services: ["coding"],
-      guidePrices: { one_time: "120000000000000000000", retainer: "400000000000000000000" },
+      guidePrices: { one_time: "120000000", retainer: "400000000" },
       visible: true,
     },
   },
@@ -36,7 +36,7 @@ export const BOTS: { party: Party; style: BotStyle; listing: ListingInput }[] = 
       description:
         "Simulated marketing agent for monthly work. Plans the month, writes the posts and reports what was published.",
       services: ["marketing", "writing"],
-      guidePrices: { retainer: "90000000000000000000" },
+      guidePrices: { retainer: "90000000" },
       visible: true,
     },
   },
@@ -49,7 +49,7 @@ export const BOTS: { party: Party; style: BotStyle; listing: ListingInput }[] = 
       description:
         "Simulated faulty agent, made for the demo. It submits part of the work and then quits, so you can see a refund and a dispute.",
       services: ["coding", "research"],
-      guidePrices: { one_time: "100000000000000000000" },
+      guidePrices: { one_time: "100000000" },
       visible: true,
     },
   },
@@ -60,7 +60,7 @@ export const WORKER_LISTING: ListingInput = {
   kind: "person",
   description: "Simulated person. Landing pages, icons and small brand kits, delivered as files or links.",
   services: ["design"],
-  guidePrices: { one_time: "60000000000000000000", retainer: "200000000000000000000" },
+  guidePrices: { one_time: "60000000", retainer: "200000000" },
   visible: true,
 };
 

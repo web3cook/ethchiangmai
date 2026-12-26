@@ -27,7 +27,7 @@ To play both sides, open two tabs and pick a different demo person in each.
 cp .env.example .env.local
 ```
 
-3. Set `NEXT_PUBLIC_DATA_MODE=live` and restart. Use a separate browser wallet on Gnosis that holds only a little xDAI. Payments, stakes and network fees there are real money.
+3. Set `NEXT_PUBLIC_DATA_MODE=live` and restart. Use a separate browser wallet on Gnosis that holds only a little xDAI. Jobs are paid in this project's test USDC, which has no value and comes from the button at the top of the page. Dispute stakes and network fees are paid in xDAI, which is real money.
 
 The app matches the current escrow contract and API. One-time and monthly jobs, payments and disputes with the mock juror were run in a browser with the real backend and contract on a local chain. Live mode has not been run on Gnosis, with a real wallet or with Kleros yet.
 

@@ -7,6 +7,7 @@ import {console2} from "forge-std/console2.sol";
 
 import {MockArbitrator} from "../src/MockArbitrator.sol";
 import {SprintEscrow} from "../src/SprintEscrow.sol";
+import {TestUSDC} from "../src/TestUSDC.sol";
 import {IArbitrator} from "../src/interfaces/IKlerosV1.sol";
 
 /// @notice Deploys everything and writes the addresses file that the other folders read.
@@ -46,13 +47,16 @@ contract Deploy is Script {
         }
 
         vm.startBroadcast();
+        TestUSDC usdc = new TestUSDC();
         MockArbitrator mock = new MockArbitrator(mockRuler, mockFee);
         address kleros = isLocal ? address(new MockArbitrator(mockRuler, 0.75 ether)) : KLEROS_LIQUID;
-        SprintEscrow escrow =
-            new SprintEscrow(owner, feeRecipient, kleros, address(mock), AGENTIC_COURT_FAST, JURORS, metaEvidenceUri);
+        SprintEscrow escrow = new SprintEscrow(
+            owner, address(usdc), feeRecipient, kleros, address(mock), AGENTIC_COURT_FAST, JURORS, metaEvidenceUri
+        );
         vm.stopBroadcast();
 
         console2.log("SprintEscrow  ", address(escrow));
+        console2.log("TestUSDC      ", address(usdc));
         console2.log("MockArbitrator", address(mock));
 
         // A dry run must not publish addresses that hold no contract.
@@ -61,6 +65,7 @@ contract Deploy is Script {
         vm.serializeUint(json, "chainId", block.chainid);
         vm.serializeUint(json, "startBlock", startBlock);
         vm.serializeAddress(json, "SprintEscrow", address(escrow));
+        vm.serializeAddress(json, "TestUSDC", address(usdc));
         vm.serializeAddress(json, "MockArbitrator", address(mock));
         vm.serializeAddress(json, "KlerosLiquid", kleros);
         vm.serializeUint(json, "courtId", AGENTIC_COURT_FAST);

@@ -16,5 +16,6 @@ const address = (value: string | undefined): Address | undefined =>
   value && /^0x[0-9a-fA-F]{40}$/.test(value) ? (value as Address) : undefined;
 
 export const ESCROW_ADDRESS = address(process.env.NEXT_PUBLIC_ESCROW_ADDRESS);
+export const USDC_ADDRESS = address(process.env.NEXT_PUBLIC_USDC_ADDRESS);
 export const MOCK_ARBITRATOR_ADDRESS = address(process.env.NEXT_PUBLIC_MOCK_ARBITRATOR_ADDRESS);
 

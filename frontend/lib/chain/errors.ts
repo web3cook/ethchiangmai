@@ -21,7 +21,6 @@ const REVERTS: Record<string, string> = {
   ReplyPeriodOver: "The time to answer has passed, so the case goes to the juror without the agent's split.",
   ReplyPeriodNotOver: "The agent still has time to answer.",
   NotStaked: "Only a side that staked can add evidence.",
-  WrongAmount: "The amount to pay has changed. Reload the page and try again. Nothing was charged.",
   StakeTooLow: "The juror fee has gone up, so this needs a higher stake. Reload the page to see it. Nothing was charged.",
   NothingToWithdraw: "There is nothing to withdraw.",
   NewSprintsArePaused: "New payments are paused right now. Your money was not taken. Try again later.",

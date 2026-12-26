@@ -1,25 +1,30 @@
 import { formatUnits, parseUnits } from "viem";
+import { COIN, TOKEN, TOKEN_DECIMALS } from "@/lib/network";
 
-const DECIMALS = 18;
-
-/** Exact xDAI, such as "1.50 xDAI". Never goes through a floating point number. `digits` cuts long balances short. */
-export function money(units: string | bigint, opts: { unit?: boolean; digits?: number } = {}): string {
-  const [whole, rest = ""] = formatUnits(BigInt(units), DECIMALS).split(".");
-  const fraction = rest.slice(0, opts.digits ?? DECIMALS).replace(/0+$/, "");
+/** Exact, never through a floating point number. `digits` cuts long balances short. */
+function show(units: string | bigint, decimals: number, digits = decimals): string {
+  const [whole, rest = ""] = formatUnits(BigInt(units), decimals).split(".");
+  const fraction = rest.slice(0, digits).replace(/0+$/, "");
   const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  const decimals = fraction ? `.${fraction.padEnd(2, "0")}` : "";
-  return `${grouped}${decimals}${opts.unit === false ? "" : " xDAI"}`;
+  return fraction ? `${grouped}.${fraction.padEnd(2, "0")}` : grouped;
 }
 
-/** Turns typed text into the smallest units, or null if it is not a valid amount. Allows up to 6 decimals. */
+/** Job prices, payments and platform fees, such as "1.50 test USDC". */
+export const money = (units: string | bigint, opts: { unit?: boolean } = {}): string =>
+  `${show(units, TOKEN_DECIMALS)}${opts.unit === false ? "" : ` ${TOKEN}`}`;
+
+/** Dispute stakes and wallet balances in the network's coin, such as "0.75 xDAI". */
+export const coin = (units: string | bigint, digits?: number): string => `${show(units, 18, digits)} ${COIN}`;
+
+/** Turns typed text into the token's smallest units, or null if it is not a valid amount. */
 export function parseMoney(text: string): string | null {
   const clean = text.trim();
   if (!/^\d{1,12}(\.\d{1,6})?$/.test(clean)) return null;
-  return parseUnits(clean, DECIMALS).toString();
+  return parseUnits(clean, TOKEN_DECIMALS).toString();
 }
 
 /** Units as plain text for an input field. */
-export const moneyInput = (units: string): string => formatUnits(BigInt(units), DECIMALS);
+export const moneyInput = (units: string): string => formatUnits(BigInt(units), TOKEN_DECIMALS);
 
 export function dateTime(iso: string | null | undefined): string {
   if (!iso) return "not set";

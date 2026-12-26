@@ -16,6 +16,7 @@ import type {
   SprintStatus,
   TaskStatus,
 } from "@/lib/api/types";
+import { TOKEN_DECIMALS } from "@/lib/network";
 
 export const SERVICE_LABEL: Record<ServiceType, string> = {
   coding: "Coding",
@@ -91,7 +92,7 @@ export const EVENT_LABEL: Record<EventType, string> = {
   "github.failed": "GitHub could not be updated",
 };
 
-const ONE = 10n ** 18n;
+const ONE = 10n ** BigInt(TOKEN_DECIMALS);
 
 /** PRD FR-10. Used for estimates and by the simulator. The amount to pay always comes from the API. */
 export function platformFee(type: HiringType, jobCost: bigint): bigint {
@@ -136,7 +137,7 @@ export function roleIn(job: Pick<Job, "user" | "agent">, address: string | undef
   return null;
 }
 
-/** xDAI still held by the contract for a sprint. */
+/** Test USDC still held by the contract for a sprint. */
 export function heldAmount(sprint: Pick<Sprint, "status" | "amounts">): bigint {
   if (isPreFunding(sprint.status) || isFinal(sprint.status)) return 0n;
   return BigInt(sprint.amounts.jobCost) - BigInt(sprint.amounts.paidToAgent) - BigInt(sprint.amounts.refundedToUser);
@@ -208,7 +209,7 @@ export function fundingProblems(
   roadmap: Roadmap,
   funding: Funding,
   job: Job,
-  expected: { escrow?: string },
+  expected: { escrow?: string; usdc?: string },
   now: number,
 ): string[] {
   const problems: string[] = [];
@@ -231,6 +232,8 @@ export function fundingProblems(
     problems.push("The platform fee is not the agreed amount.");
   if (expected.escrow && !sameAddress(expected.escrow, funding.escrowAddress))
     problems.push("The escrow address is not the one this app was set up with.");
+  if (expected.usdc && !sameAddress(expected.usdc, funding.usdcAddress))
+    problems.push("The payment token is not the one this app was set up with.");
   if (t.fundBy * 1000 < now) problems.push("The last date to pay has passed. Ask the agent for a new roadmap.");
   return problems;
 }

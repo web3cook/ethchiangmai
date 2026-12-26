@@ -7,7 +7,8 @@ import {IArbitrable, IEvidence} from "./IKlerosV1.sol";
 /// @notice The agreed interface of the escrow. This file has no logic in it.
 ///
 /// Rules that apply everywhere:
-/// - Payments, fees and stakes are all native xDAI, in wei (18 decimals). There is no token to approve.
+/// - Two currencies. Job costs, platform fees and splits are in test USDC units (6 decimals, no value).
+///   Dispute stakes and the juror fee are in wei of native xDAI (18 decimals, real money).
 /// - Times are Unix seconds. The last second of a period still counts as in time.
 /// - Task indexes start at 0 and follow the order of `taskCosts`.
 /// - Sprint IDs start at 1. An unknown sprint ID reverts with `UnknownSprint`.
@@ -185,9 +186,9 @@ interface ISprintEscrow is IArbitrable, IEvidence {
 
     event TermsCancelled(address indexed agent, uint256 indexed nonce);
 
-    /// @dev A transfer failed, so the money waits here for `withdraw`.
-    event WithdrawalCredited(address indexed account, uint256 amount);
-    event Withdrawn(address indexed account, address indexed to, uint256 amount);
+    /// @dev A transfer failed, so the money waits here for `withdraw`. One of the two amounts is 0.
+    event WithdrawalCredited(address indexed account, uint256 usdcAmount, uint256 xdaiAmount);
+    event Withdrawn(address indexed account, address indexed to, uint256 usdcAmount, uint256 xdaiAmount);
 
     /// @dev The owner stopped or restarted new sprints. Funded sprints are not affected.
     event NewSprintsPauseSet(bool paused);
@@ -213,7 +214,6 @@ interface ISprintEscrow is IArbitrable, IEvidence {
     error ReplyPeriodOver();
     error ReplyPeriodNotOver();
     error NotStaked(); // only a side that staked can add evidence
-    error WrongAmount(uint256 required); // funding must send exactly the job cost plus the platform fee
     error StakeTooLow(uint256 required);
     error NothingToWithdraw();
     error NewSprintsArePaused();
@@ -221,13 +221,11 @@ interface ISprintEscrow is IArbitrable, IEvidence {
 
     // --------------------------------------------------------- Before funding
 
-    /// @notice The user funds a sprint. The caller must be `terms.user`, and must send exactly the job cost
-    ///         plus the platform fee.
-    /// @dev Checks the agent's signature and sends the fee to the platform. Reverts while new sprints are paused.
-    function fundSprint(SprintTerms calldata terms, bytes calldata agentSignature)
-        external
-        payable
-        returns (uint256 sprintId);
+    /// @notice The user funds a sprint. The caller must be `terms.user`, and must first approve this
+    ///         contract to take the job cost plus the platform fee in test USDC.
+    /// @dev Checks the agent's signature, takes both amounts, and sends the fee to the platform.
+    ///      Reverts while new sprints are paused.
+    function fundSprint(SprintTerms calldata terms, bytes calldata agentSignature) external returns (uint256 sprintId);
 
     /// @notice The agent makes its own signed terms unusable, for example after sending a new
     ///         roadmap version. Has no effect on a funded sprint.
@@ -258,7 +256,7 @@ interface ISprintEscrow is IArbitrable, IEvidence {
     // ----------------------------------------------------------------- Disputes
 
     /// @notice The user disputes the payment during the review period, once per sprint.
-    /// @dev Send at least `requiredStake(sprintId)`. Anything above it is returned.
+    /// @dev Send at least `requiredStake(sprintId)` in xDAI. Anything above it is returned.
     /// @param userSplit How much the agent should get, from 0 to just below the submitted amount. To pay it all,
     ///        use `approvePayment`.
     /// @param evidenceUri Link to an ERC-1497 evidence JSON file (`name`, `description`, `fileURI`). Use
@@ -269,7 +267,7 @@ interface ISprintEscrow is IArbitrable, IEvidence {
     function acceptSplit(uint256 sprintId) external;
 
     /// @notice The agent proposes its own split and stakes, which sends the case to the arbitrator.
-    /// @dev Send at least `requiredStake(sprintId)`. Anything above it is returned.
+    /// @dev Send at least `requiredStake(sprintId)` in xDAI. Anything above it is returned.
     /// @param agentSplit Above the user's split, and at most the submitted amount.
     function replyToDispute(uint256 sprintId, uint256 agentSplit, string calldata evidenceUri)
         external
@@ -287,8 +285,8 @@ interface ISprintEscrow is IArbitrable, IEvidence {
 
     // ----------------------------------------------------------------- Balances
 
-    /// @notice Collects money that could not be sent directly to the caller.
-    /// @param to Where to send it, for a caller that cannot receive xDAI itself.
+    /// @notice Collects test USDC and xDAI that could not be sent directly to the caller.
+    /// @param to Where to send it, for a caller that cannot receive it itself.
     function withdraw(address payable to) external;
 
     // -------------------------------------------------------------------- Owner
@@ -340,9 +338,16 @@ interface ISprintEscrow is IArbitrable, IEvidence {
 
     function isNonceUsed(address agent, uint256 nonce) external view returns (bool);
 
+    /// @notice Test USDC waiting for `withdraw`.
     function withdrawable(address account) external view returns (uint256);
 
+    /// @notice xDAI waiting for `withdraw`.
+    function withdrawableXdai(address account) external view returns (uint256);
+
     function newSprintsPaused() external view returns (bool);
+
+    /// @notice The test USDC token.
+    function usdc() external view returns (address);
 
     function klerosArbitrator() external view returns (address);
 

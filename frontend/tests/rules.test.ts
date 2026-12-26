@@ -2,12 +2,12 @@ import { UserRejectedRequestError } from "viem";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { httpApi } from "@/lib/api/http";
 import { explainError } from "@/lib/chain/errors";
-import { money, parseMoney, safeUrl } from "@/lib/format";
+import { coin, money, parseMoney, safeUrl } from "@/lib/format";
 import { readShare } from "@/components/Split";
 import { awardToAgent, fundingProblems, platformFee, roadmapProblems, splitOf } from "@/lib/rules";
 import { usd, world } from "./helpers";
 
-const ONE = 10n ** 18n;
+const ONE = 10n ** 6n;
 
 describe("money", () => {
   it("follows the agreed fees", () => {
@@ -23,14 +23,16 @@ describe("money", () => {
     expect(splitOf("0", "0")).toMatchObject({ agentPercent: 0, userPercent: 100 });
   });
   it("accepts only the shares the contract allows", () => {
-    expect(["0", "79", "80", "-1", "", "x"].map((t) => readShare(t, "80000000000000000000"))).toEqual(["0", "79000000000000000000", null, null, null, null]);
-    const user = "30000000000000000000";
-    expect(["30", "31", "80", "81"].map((t) => readShare(t, "80000000000000000000", user) !== null)).toEqual([false, true, true, false]);
+    expect(["0", "79", "80", "-1", "", "x"].map((t) => readShare(t, "80000000"))).toEqual(["0", "79000000", null, null, null, null]);
+    const user = "30000000";
+    expect(["30", "31", "80", "81"].map((t) => readShare(t, "80000000", user) !== null)).toEqual([false, true, true, false]);
   });
   it("reads and writes amounts without rounding", () => {
-    expect(money("1234500000000000000000")).toBe("1,234.50 xDAI");
-    expect(money("50000000000000000")).toBe("0.05 xDAI");
-    expect(parseMoney("25.5")).toBe("25500000000000000000");
+    expect(money("1234500000")).toBe("1,234.50 test USDC");
+    expect(money("50000")).toBe("0.05 test USDC");
+    expect(coin("750000000000000000")).toBe("0.75 xDAI");
+    expect(coin("1234567890000000000", 4)).toBe("1.2345 xDAI");
+    expect(parseMoney("25.5")).toBe("25500000");
     for (const bad of ["", "-1", "1e3", "1.1234567", "abc"]) expect(parseMoney(bad)).toBeNull();
   });
   it("opens web links only", () => {
@@ -57,6 +59,7 @@ describe("before paying", () => {
     expect(check((f) => (f.terms.roadmapHash = `0x${"0".repeat(64)}`))).toMatch(/fingerprint/);
     expect(check((f) => f.terms.deadline++)).toMatch(/dates/);
     expect(check(() => undefined, { escrow: job.user.address })).toMatch(/escrow address/);
+    expect(check(() => undefined, { usdc: job.user.address })).toMatch(/payment token/);
   });
   it("names each missing roadmap field", () => {
     const w = world();

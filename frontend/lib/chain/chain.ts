@@ -2,20 +2,26 @@ import type { Funding, Hex, RulingChoice, SprintTerms } from "@/lib/api/types";
 import { NETWORK_NAME } from "@/lib/network";
 
 /** What the wallet is doing now, so the screen can say it. */
-export type TxStep = "switching" | "signing" | "confirming";
+export type TxStep = "switching" | "allowing" | "signing" | "confirming";
 export type OnStep = (step: TxStep) => void;
 
 export const STEP_LABEL: Record<TxStep, string> = {
   switching: `Switching to ${NETWORK_NAME}…`,
+  allowing: "Step 1 of 2: allow the payment in your wallet…",
   signing: "Confirm in your wallet…",
   confirming: "Confirming…",
 };
 
 /** Everything the app does with a wallet. Sprint IDs here are the contract's own numbers. */
 export interface Chain {
+  /** Test USDC, which pays for jobs. */
   balance(): Promise<bigint>;
+  /** xDAI, which pays for stakes and transactions. */
+  coinBalance(): Promise<bigint>;
+  /** Gives this wallet free test USDC. */
+  getTestUsdc(on: OnStep): Promise<void>;
   /** Money that could not be sent directly and waits in the escrow. */
-  withdrawable(): Promise<bigint>;
+  withdrawable(): Promise<{ token: bigint; coin: bigint }>;
   withdraw(on: OnStep): Promise<void>;
 
   signTerms(terms: SprintTerms): Promise<Hex>;

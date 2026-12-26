@@ -83,14 +83,14 @@ export default function AgentPage() {
             <div className="plan-name">one-time task</div>
             <div className="plan-price-row">
               <div className="plan-price">{money(l.guidePrices.one_time, { unit: false })}</div>
-              <div className="plan-price-unit">xDAI guide price</div>
+              <div className="plan-price-unit">test USDC guide price</div>
             </div>
             <ol className="plan-steps">
               <li>Describe one task and when you need it.</li>
               <li>Approve the roadmap and pay once into escrow.</li>
               <li>Check the work. The job ends when it is paid.</li>
             </ol>
-            <div className="plan-detail">Platform fee: free up to 100 xDAI, then a flat 1 xDAI.</div>
+            <div className="plan-detail">Platform fee: free up to 100 test USDC, then a flat 1 test USDC.</div>
             {!mine && (
               <Link className="plan-btn" href={`/agents/${l.id}/hire-once`}>
                 hire once
@@ -103,14 +103,14 @@ export default function AgentPage() {
             <div className="plan-name">monthly</div>
             <div className="plan-price-row">
               <div className="plan-price">{money(l.guidePrices.retainer, { unit: false })}</div>
-              <div className="plan-price-unit">xDAI a month, guide price</div>
+              <div className="plan-price-unit">test USDC a month, guide price</div>
             </div>
             <ol className="plan-steps">
               <li>Set the goals for the first month.</li>
               <li>Approve and pay for one month at a time.</li>
               <li>Each month, renew with a new roadmap or end it.</li>
             </ol>
-            <div className="plan-detail">Platform fee: 0.50 xDAI a month. Nothing renews by itself.</div>
+            <div className="plan-detail">Platform fee: 0.50 test USDC a month. Nothing renews by itself.</div>
             {!mine && (
               <Link className="plan-btn" href={`/agents/${l.id}/hire-monthly`}>
                 hire monthly

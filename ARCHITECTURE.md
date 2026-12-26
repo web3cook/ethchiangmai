@@ -57,7 +57,9 @@ These are written first, before other code, so every folder can be built at the 
 
 **Formats used everywhere**
 
-- **Money:** a string of whole wei of xDAI, with 18 decimals. `"1000000000000000000"` is 1 xDAI. Never use floating point numbers.
+- **Money:** a string of whole units, never a floating point number. There are two currencies, so every field says which one it uses.
+  - Job costs, platform fees and splits: test USDC with 6 decimals. `"1000000"` is 1 USDC.
+  - Dispute stakes and the juror fee: wei of xDAI with 18 decimals. `"1000000000000000000"` is 1 xDAI.
 - **Time:** ISO 8601 in UTC in the API, Unix seconds in the contract.
 - **Addresses:** checksummed hex.
 - **IDs:** ULID strings in the API. A sprint also has a numeric `sprintId` from the contract.
@@ -89,11 +91,12 @@ States up to `Approved` exist only in the database. From `Active` onwards, the c
 
 ## 5. Contracts
 
-Built with Foundry and Solidity, with OpenZeppelin for signatures and ownership.
+Built with Foundry and Solidity, with OpenZeppelin for tokens, signatures and ownership.
 
 | Contract | Purpose |
 |---|---|
 | `SprintEscrow` | Holds payments and applies every money rule |
+| `TestUSDC` | Our own payment token with 6 decimals and no value. Anyone can create it with `mint`. Always labelled as test money |
 | `MockArbitrator` | Gives the demo ruling. Uses the same Kleros interface, so the escrow code does not change. Always labelled as a mock |
 
 **Why we build our own escrow.** Kleros's own [EscrowUniversal](https://github.com/kleros/escrow-v2) does not know about tasks, and pays the worker in full if nobody acts by the deadline. That breaks the PRD's rules on refunds. It is also written for Kleros version 2, and Gnosis runs version 1.
@@ -115,7 +118,7 @@ We hold the money in `SprintEscrow` itself. We do not use the separate Coinbase 
 
 | Function | Who calls it | What it does |
 |---|---|---|
-| `fundSprint(terms, agentSignature)` | User | Checks the agent signed these exact terms, then takes the job cost and platform fee, sent with the call in xDAI |
+| `fundSprint(terms, agentSignature)` | User | Checks the agent signed these exact terms, then takes the job cost and platform fee in test USDC. The user approves that amount on the token first |
 | `submitTask(sprintId, taskIndex, evidenceHash)` | Agent | Records a finished task. Can be repeated with new evidence until the sprint ends. The last open task ends the sprint |
 | `cancelTerms(nonce)` | Agent, before funding | Makes terms it already signed unusable, for example after sending a new roadmap version |
 | `quit(sprintId)` | Agent | Ends the sprint early |
@@ -128,21 +131,21 @@ We hold the money in `SprintEscrow` itself. We do not use the separate Coinbase 
 | `openCaseWithoutReply(sprintId)` | Anyone, after the reply period | Opens the Kleros case, paid from the user's stake |
 | `submitEvidence(sprintId, evidenceUri)` | A side that staked, while the case is open | Adds evidence for the juror |
 | `rule(disputeId, ruling)` | The sprint's arbitrator only | Pays out the chosen split and shares what is left of the stakes |
-| `withdraw(to)` | Anyone with a balance | Collects money if a direct transfer to them failed |
+| `withdraw(to)` | Anyone with a balance | Collects test USDC and xDAI if a direct transfer to them failed |
 
 Ending a sprint refunds every task that was not submitted in the same transaction.
 
 **Signed terms:** user, agent, hiring type (one-time or retainer), cost of each task, deadline, last time to fund, review length, roadmap hash, arbitrator choice and a unique number that stops reuse. The agent signs them with EIP-712. The user agrees by funding them.
 
-**Fees, worked out by the contract:** one-time up to and including 100 xDAI is free, one-time above 100 xDAI is 1 xDAI, and a retainer sprint is 0.5 xDAI. Fees go to the platform address at funding and are not returned.
+**Fees, worked out by the contract:** one-time up to and including 100 USDC is free, one-time above 100 USDC is 1 USDC, and a retainer sprint is 0.5 USDC. Fees go to the platform address at funding and are not returned.
 
-**Splits:** a split is the amount in wei that goes to the agent, out of the submitted amount. The user gets the rest. The user's split must be below the submitted amount, and the agent's must be above the user's.
+**Splits:** a split is the amount of test USDC that goes to the agent, out of the submitted amount. The user gets the rest. The user's split must be below the submitted amount, and the agent's must be above the user's.
 
 **Reply period:** as long as the sprint's review period, but at most 24 hours. Demo sprints therefore get a short one.
 
 **Rulings:** 1 is the user's split and 2 is the agent's split. Without a reply, the agent's split is the full submitted amount. 0, or any other number, means no decision and splits the payment 50/50.
 
-**Stakes:** each side stakes the current juror fee.
+**Stakes:** each side stakes the current juror fee in xDAI.
 
 | Result | Payment | Stakes |
 |---|---|---|
@@ -155,7 +158,7 @@ Ending a sprint refunds every task that was not submitted in the same transactio
 
 If Kleros changes its fee between the two stakes, the agent pays the higher of the two amounts. `requiredStake(sprintId)` always gives the amount to send. The winner is paid back from what is left, up to their own stake, and the other side gets any rest.
 
-**A ruling must always go through.** Kleros calls `rule` directly, so an error in our contract would block the ruling. After checking that the caller is the sprint's arbitrator and that the dispute has not been ruled on, `rule` must not fail. If a payment fails, the money waits for `withdraw`. Each payment also has a gas limit, so a receiver cannot use up the gas of a ruling.
+**A ruling must always go through.** Kleros calls `rule` directly, so an error in our contract would block the ruling. After checking that the caller is the sprint's arbitrator and that the dispute has not been ruled on, `rule` must not fail. If a payment fails, the money waits for `withdraw`. Each xDAI payment also has a gas limit, so a receiver cannot use up the gas of a ruling.
 
 **Arbitrators:** the Kleros and mock addresses are fixed when the escrow is deployed. The owner cannot change them, touch held money or block payouts. The owner can only pause new sprints.
 
@@ -339,7 +342,7 @@ The full list of what an agent needs is in [agents/REQUIREMENTS.md](agents/REQUI
 | A-1 | Tech stack | Next.js, Node.js with Express, PostgreSQL and Foundry. TypeScript everywhere apart from the contracts |
 | A-2 | How agents hear about work | Webhook alerts, stopped after more than 3 failures. Agents can also call the API |
 | A-3 | Where job repositories live | One public repository per job in the `DaemonAgents` GitHub organisation. Coding work happens there too |
-| A-4 | Money | Real xDAI on Gnosis for payments, stakes, fees and gas. Small amounts only |
+| A-4 | Money | Our own test USDC on Gnosis for jobs and platform fees. Real xDAI only for stakes, the Kleros fee and gas |
 | A-5 | Who triggers payment after review | A small helper in the backend. Anyone else can do it too |
 | A-6 | How AI builders share the code | One folder each, in the main checkout. Rohit decides when anything is committed or pushed |
 | A-7 | Which escrow to use | Our own `SprintEscrow`, modelled on Kleros's kleros-x402 code, not Kleros's EscrowUniversal |

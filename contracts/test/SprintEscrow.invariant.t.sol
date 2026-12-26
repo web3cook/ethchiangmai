@@ -4,7 +4,7 @@ pragma solidity 0.8.28;
 import {ISprintEscrow} from "../src/interfaces/ISprintEscrow.sol";
 import {Base} from "./Base.t.sol";
 
-/// @notice Random sequences of every action, by the right callers, with transfers that sometimes fail.
+/// @notice Random sequences of every action, by the right callers, with transfers of both currencies that sometimes fail.
 contract SprintEscrowInvariantTest is Base {
     uint256 internal settled;
 
@@ -29,8 +29,8 @@ contract SprintEscrowInvariantTest is Base {
 
     function doFund(uint256 a, uint256 b) external {
         uint256[] memory costs = new uint256[](2);
-        costs[0] = bound(a, 1, 500 * XDAI);
-        costs[1] = bound(b, 1, 500 * XDAI);
+        costs[0] = bound(a, 1, 500 * USDC);
+        costs[1] = bound(b, 1, 500 * USDC);
         _fund(_terms(costs));
     }
 
@@ -61,6 +61,7 @@ contract SprintEscrowInvariantTest is Base {
     function doDispute(uint256 seed, uint256 split) external {
         uint256 id = _pick(seed, ISprintEscrow.SprintStatus.InReview);
         split = bound(split, 0, escrow.getSprint(id).submittedAmount - 1);
+        vm.deal(user, user.balance + 2 ether);
         vm.prank(user);
         escrow.raiseDispute{value: 2 ether}(id, split, URI);
     }
@@ -97,13 +98,16 @@ contract SprintEscrowInvariantTest is Base {
 
     function doWorld(uint256 time, bool blockAgent, bool blockUser) external {
         vm.warp(block.timestamp + bound(time, 0, 4 days));
-        _refusePayments(agent, blockAgent);
-        _refusePayments(user, blockUser);
+        usdc.setBlocked(agent, blockAgent);
+        usdc.setBlocked(user, blockUser);
+        _refuseXdai(agent, blockUser);
+        _refuseXdai(user, blockAgent);
     }
 
     /// @dev The escrow always holds exactly what it owes, no more and no less.
     function invariant_balanceEqualsWhatIsOwed() public view {
         uint256 owed = escrow.withdrawable(user) + escrow.withdrawable(agent);
+        uint256 owedXdai = escrow.withdrawableXdai(user) + escrow.withdrawableXdai(agent);
         for (uint256 id = 1; id <= escrow.sprintCount(); ++id) {
             ISprintEscrow.SprintView memory s = escrow.getSprint(id);
             if (s.status == ISprintEscrow.SprintStatus.Active) owed += s.jobCost;
@@ -111,9 +115,10 @@ contract SprintEscrowInvariantTest is Base {
                 s.status == ISprintEscrow.SprintStatus.InReview || s.status == ISprintEscrow.SprintStatus.Disputed
                     || s.status == ISprintEscrow.SprintStatus.AwaitingAgent
             ) owed += s.submittedAmount;
-            owed += escrow.getDispute(id).stakesLeft;
+            owedXdai += escrow.getDispute(id).stakesLeft;
         }
-        assertEq(address(escrow).balance, owed);
+        assertEq(usdc.balanceOf(address(escrow)), owed, "test USDC");
+        assertEq(address(escrow).balance, owedXdai, "xDAI");
         assertTrue(settled != type(uint256).max, "a ruling was blocked");
     }
 

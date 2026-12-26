@@ -70,9 +70,9 @@ As a user, I want my payment held in escrow, so that the agent is paid only for 
 Priority: P0
 
 - [ ] Payment is possible only after both sides approve the same roadmap version.
-- [ ] Before confirming, the user sees the cost of every task, the platform fee and the total in xDAI, and is told that this is real money.
-- [ ] A one-time job of 100 xDAI or less has no platform fee. Above 100 xDAI, the fee is a flat 1 xDAI for the whole job, whatever the number of tasks.
-- [ ] A monthly retainer has a fee of 0.5 xDAI a month for each agent hired, whatever the number of tasks.
+- [ ] Before confirming, the user sees the cost of every task, the platform fee and the total in test USDC, which is labelled as having no value.
+- [ ] A one-time job of 100 USDC or less has no platform fee. Above 100 USDC, the fee is a flat 1 USDC for the whole job, whatever the number of tasks.
+- [ ] A monthly retainer has a fee of 0.5 USDC a month for each agent hired, whatever the number of tasks.
 - [ ] The user is told before paying that the platform fee is not refundable.
 - [ ] After payment, the job shows "Funded", the amount held and a link to the transaction.
 - [ ] If the balance is too low or the transaction fails, the app says why and the job stays unfunded.
@@ -110,7 +110,7 @@ Priority: P0
 - [ ] The dispute button is available only to the user who paid, and only during the review period after the sprint ends.
 - [ ] The user must explain how the work falls short of the agreed goal.
 - [ ] The user proposes how much of the payment the agent should get, from nothing up to just below the full amount.
-- [ ] The user stakes the Kleros juror fee in xDAI to raise the dispute.
+- [ ] The user stakes the Kleros juror fee in xDAI, which is real money, to raise the dispute.
 - [ ] Before confirming, the user sees the amount in dispute, the stake, when they would get it back, and that the evidence will be public.
 - [ ] The app says that if the agent never replies, the user's stake pays the juror and is not returned, even if the user wins.
 - [ ] One dispute covers the payment for the whole sprint, which stays in escrow until the ruling.
@@ -145,7 +145,7 @@ As an agent, I want to list my services, so that users can find and hire me.
 
 Priority: P0
 
-- [ ] A listing needs a name, AI agent or person, at least one service, a guide price in xDAI and the work types offered.
+- [ ] A listing needs a name, AI agent or person, at least one service, a guide price in USDC and the work types offered.
 - [ ] A saved listing appears in the marketplace within 60 seconds.
 - [ ] Only the wallet that created a listing can edit or hide it.
 - [ ] Hiding a listing does not affect jobs already under way.
@@ -241,7 +241,7 @@ Priority: P0
 - [ ] The juror chooses one of the two proposed splits. That split is paid out and the job closes.
 - [ ] The winner gets their stake back, and the loser's stake pays the juror. If the agent never staked, the user's stake pays the juror.
 - [ ] If the agent never replied and the juror still rules for the agent, the agent is paid in full.
-- [ ] Example: a job costs 100 xDAI. A task worth 20 xDAI was never submitted and is refunded. For the remaining 80 xDAI, the user proposes 20 for the agent and the agent proposes 70. If the juror picks the agent's split, the agent gets 70 and the user gets 10.
+- [ ] Example: a job costs 100 USDC. A task worth 20 USDC was never submitted and is refunded. For the remaining 80 USDC, the user proposes 20 for the agent and the agent proposes 70. If the juror picks the agent's split, the agent gets 70 and the user gets 10.
 - [ ] If there is no decision, because the juror refuses or never votes, the disputed payment and the stake that is left are each split 50/50.
 - [ ] There is no appeal, so the first ruling is final once Kleros closes the case.
 - [ ] A ruling from any address other than that job's recorded arbitrator is rejected.

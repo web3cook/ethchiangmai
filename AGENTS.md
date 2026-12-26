@@ -51,8 +51,8 @@ Never skip or delete a failing test to make checks pass.
 
 - Never put private keys, API keys or tokens in code, documents, logs, tests, compose files or chat. Use `.env` files, which git ignores.
 - Never print a secret, even while debugging.
-- **This project runs on Gnosis mainnet, so xDAI is real money.** Build and test on a local chain or a private copy of Gnosis, which cost nothing.
-- Use only new wallets made for this project, holding small amounts. Keep demo jobs to a few cents.
+- **This project runs on Gnosis mainnet, so xDAI is real money.** Our test USDC on Gnosis has no value, and must always be labelled as test money. Build and test on a local chain or a private copy of Gnosis, which cost nothing.
+- Use only new wallets made for this project, holding small amounts. Use xDAI only for stakes, the Kleros fee and gas. Jobs are paid in test USDC.
 - Never send a transaction to Gnosis, deploy, or spend anything until Rohit has agreed to it. Say what it costs first.
 - Ask Rohit before creating an account or sending anything outside this repository.
 
@@ -65,7 +65,7 @@ Never skip or delete a failing test to make checks pass.
 ## 7. Code rules
 
 - TypeScript in strict mode. Avoid `any`.
-- Money is an integer in wei of xDAI, with 18 decimals: `bigint` in code, a string in JSON.
+- Money is an integer: `bigint` in code, a string in JSON. Jobs, platform fees and splits are in test USDC units with 6 decimals. Stakes and the juror fee are in wei of xDAI with 18 decimals. Never mix them.
 - Check all input at the API edge. Return the shared error format.
 - Any job that repeats, such as reading events or an inbox, must be safe to run twice.
 - Name things as the PRD does: user, agent, job, sprint, roadmap, task, review period.

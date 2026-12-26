@@ -105,10 +105,10 @@ function ListingForm({ listing, onDone }: { listing?: Listing; onDone?: () => vo
         {tried && errors.services && <span className="field-error">{errors.services}</span>}
       </div>
       <div className="price-grid">
-        <Field label="ONE-TIME GUIDE PRICE" hint="xDAI, empty if not offered" error={tried && errors.once}>
+        <Field label="ONE-TIME GUIDE PRICE" hint="test USDC, empty if not offered" error={tried && errors.once}>
           <input className="input" inputMode="decimal" value={once} onChange={(e) => setOnce(e.target.value)} />
         </Field>
-        <Field label="MONTHLY GUIDE PRICE" hint="xDAI, empty if not offered" error={tried && errors.monthly}>
+        <Field label="MONTHLY GUIDE PRICE" hint="test USDC, empty if not offered" error={tried && errors.monthly}>
           <input className="input" inputMode="decimal" value={monthly} onChange={(e) => setMonthly(e.target.value)} />
         </Field>
       </div>
