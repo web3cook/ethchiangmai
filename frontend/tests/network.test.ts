@@ -10,6 +10,16 @@ async function load(env: Record<string, string>) {
 }
 afterEach(() => vi.unstubAllEnvs());
 
+describe("arbitrator the hire form starts on", () => {
+  it.each([
+    ["Gnosis", { DATA_MODE: "live", CHAIN_ID: "100" }, "kleros"],
+    ["the local copy", { DATA_MODE: "live", CHAIN_ID: FORK, RPC_URL: NODE }, "mock"],
+    ["the simulation", { DATA_MODE: "simulated" }, "mock"],
+  ])("on %s", async (_name, env, expected) => {
+    expect((await load(env)).DEFAULT_ARBITRATOR).toBe(expected);
+  });
+});
+
 describe("network setting", () => {
   it.each(["", "100"])("uses Gnosis and warns about real money for %j", async (CHAIN_ID) => {
     const n = await load({ DATA_MODE: "live", CHAIN_ID });

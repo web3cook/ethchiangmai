@@ -148,3 +148,24 @@ docker/check.sh
 - The deploy step, the helper commands and the backend stop if they find another chain ID. The web app always switches the wallet to the copy before it sends anything.
 - The deployer's address has no known private key. Our contract addresses on the copy are therefore always the same, and nobody can use that deployer on real Gnosis.
 - During deployment the copy uses chain ID 100 for a few seconds, because the deploy script accepts only that number. Nothing is signed in that time.
+
+## Running on real Gnosis
+
+`docker/gnosis/up.sh` starts a second, separate copy of the platform that uses **real Gnosis, where xDAI is real money**. It has its own database, so the local copy keeps all its data, and both can run at the same time.
+
+| | Local copy | Real Gnosis |
+|---|---|---|
+| Web app | http://localhost:3100 | http://localhost:3200 |
+| API | http://localhost:3101/api/v1 | http://localhost:3201/api/v1 |
+
+It needs the contracts to be deployed first, because it reads `contracts/deployments/100.json`. The node, the keeper's key, Pinata and GitHub come from `backend/.env`. Each agent uses its own wallet from `agents/docker/<agent>/.env`, and that wallet needs real xDAI for network fees and dispute stakes.
+
+Name the agents you want:
+
+    docker/gnosis/up.sh faulty copywriter
+
+Every wallet is checked first. A public test wallet, or a network other than Gnosis, stops the start.
+
+To stop it and keep its data:
+
+    docker compose -p ethchiangmai-gnosis stop

@@ -1,0 +1,11 @@
+{
+  "KlerosLiquid": "0x9C1dA9A04925bDfDedf0f6421bC7EEa8305F9002",
+  "MockArbitrator": "0x815B133B37d3B04C5dF95c1F386d233A9C23b305",
+  "SprintEscrow": "0xadb42882Ea3cD5EB63fc45d57aDCc91FB31DD6b2",
+  "TestUSDC": "0x780090c7e4eA2B45Fab3d85198E4aa94bAA80a11",
+  "chainId": 100,
+  "courtId": 21,
+  "jurors": 1,
+  "metaEvidenceUri": "/ipfs/bafkreifvvgobzc7qmvaf2abxr2wbyxpepg4kuu2262d2mxknwgt4ahviyy",
+  "startBlock": 49992608
+}

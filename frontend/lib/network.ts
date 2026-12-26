@@ -29,6 +29,9 @@ export const NETWORK_NAME = NETWORK.name;
 /** True when the app uses the local copy, where nothing has value and links to public sites would show other data. */
 export const LOCAL_COPY = DATA_MODE === "live" && NETWORK.id === FORK_ID;
 
+/** What the hire form starts on in demo mode. Real Gnosis has the real Kleros. The simulation offers only the mock. */
+export const DEFAULT_ARBITRATOR: "mock" | "kleros" = DATA_MODE === "live" && !LOCAL_COPY ? "kleros" : "mock";
+
 /** Pays for jobs and platform fees. It is this project's own test token, not Circle's USDC. */
 export const TOKEN = "test USDC";
 export const TOKEN_DECIMALS = 6;

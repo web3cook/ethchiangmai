@@ -24,6 +24,7 @@ contract Deploy is Script {
     error UnsupportedChain(uint256 chainId);
     error MetaEvidenceUriMustBeIpfs();
     error UnexpectedJurorFee(uint256 fee);
+    error PlaceholderAddress(); // pass --sender with the deployer's address
 
     function run() external {
         bool isLocal = block.chainid == LOCAL;
@@ -34,6 +35,11 @@ contract Deploy is Script {
         address owner = vm.envOr("ESCROW_OWNER", deployer);
         address feeRecipient = vm.envOr("FEE_RECIPIENT", deployer);
         address mockRuler = vm.envOr("MOCK_RULER", deployer);
+        // Without --sender, Foundry reports its own placeholder address, which nobody controls.
+        require(
+            owner != DEFAULT_SENDER && feeRecipient != DEFAULT_SENDER && mockRuler != DEFAULT_SENDER,
+            PlaceholderAddress()
+        );
         uint256 mockFee = vm.envOr("MOCK_FEE_WEI", uint256(0.01 ether));
 
         string memory metaEvidenceUri =
