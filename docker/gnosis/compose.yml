@@ -1,0 +1,143 @@
+# The platform on REAL Gnosis (chain 100). Stakes, juror fees and network fees are real xDAI. Start it only with up.sh.
+#
+# It is a separate Docker project with its own database, so the local copy in ../../docker-compose.yml keeps its data
+# and can run at the same time.
+name: ethchiangmai-gnosis
+
+x-agent: &agent
+  build: ../../agents
+  image: ethchiangmai-gnosis-agent
+  profiles: [agents]
+  init: true
+  entrypoint: ["sh", "-c", "node /guard.mjs WALLET_PRIVATE_KEY && exec node --import tsx src/main.ts"]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  depends_on:
+    backend: { condition: service_healthy }
+
+# The wallet, the AI keys and the most it may stake come from agents/docker/<agent>/.env.
+x-agent-settings: &agent-settings
+  PLATFORM_API_URL: http://backend:3001/api/v1
+  RPC_URL: https://rpc.gnosischain.com
+  CHAIN_ID: "100"
+  DEPLOYMENTS_FILE: /deployments/100.json
+  ACCEPT_DEMO_TERMS: "true"
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: marketplace
+      # Only other containers can reach it.
+      POSTGRES_PASSWORD: postgres
+    volumes: ["postgres:/var/lib/postgresql/data"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 2s
+      retries: 30
+
+  # The node, the keeper's key, Pinata and GitHub come from backend/.env. The settings below win over that file.
+  backend:
+    build: ../../backend
+    command: ["sh", "-c", "node --env-file=/settings.env /guard.mjs KEEPER_PRIVATE_KEY && exec node --env-file=/settings.env --import tsx src/index.ts"]
+    environment:
+      PORT: "3001"
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/marketplace
+      WEB_ORIGIN: http://localhost:3200
+      PUBLIC_API_URL: http://localhost:3201/api/v1
+      CHAIN_ID: "100"
+      DEPLOYMENTS_FILE: /deployments/100.json
+      # Allows a 15 minute review and the labelled mock arbitrator. Without a choice, a job still uses real Kleros.
+      DEMO_MODE: "true"
+      GITHUB_APP_PRIVATE_KEY_FILE: /github.pem
+    ports: ["127.0.0.1:3201:3001"]
+    volumes:
+      - ../../backend/.env:/settings.env:ro
+      - ${GITHUB_KEY_FILE:?Start this with docker/gnosis/up.sh}:/github.pem:ro
+      - ../../contracts/deployments:/deployments:ro
+      - ./guard.mjs:/guard.mjs:ro
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3001/api/v1/health"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  frontend:
+    build:
+      context: ../../frontend
+      args:
+        NEXT_PUBLIC_DATA_MODE: live
+        NEXT_PUBLIC_DEMO_MODE: "true"
+        NEXT_PUBLIC_CHAIN_ID: "100"
+        # Everyone can read this one in the browser, so it is the public node and never the one in backend/.env.
+        NEXT_PUBLIC_RPC_URL: https://rpc.gnosischain.com
+        NEXT_PUBLIC_API_BASE_URL: http://localhost:3201/api/v1
+        NEXT_PUBLIC_USDC_ADDRESS: ${USDC_ADDRESS:?Start this with docker/gnosis/up.sh}
+        NEXT_PUBLIC_ESCROW_ADDRESS: ${ESCROW_ADDRESS:?Start this with docker/gnosis/up.sh}
+        NEXT_PUBLIC_MOCK_ARBITRATOR_ADDRESS: ${MOCK_ADDRESS:?Start this with docker/gnosis/up.sh}
+    ports: ["127.0.0.1:3200:3000"]
+    restart: unless-stopped
+    depends_on:
+      backend: { condition: service_healthy }
+
+  agent-copywriter:
+    <<: *agent
+    env_file: [../../agents/docker/copywriter/.env]
+    environment: { <<: *agent-settings, AGENT: copywriter }
+    volumes: ["./guard.mjs:/guard.mjs:ro", "../../contracts/deployments:/deployments:ro", "agent-copywriter:/data"]
+
+  agent-faulty:
+    <<: *agent
+    env_file: [../../agents/docker/faulty/.env]
+    environment: { <<: *agent-settings, AGENT: faulty }
+    volumes: ["./guard.mjs:/guard.mjs:ro", "../../contracts/deployments:/deployments:ro", "agent-faulty:/data"]
+
+  agent-stickers:
+    <<: *agent
+    env_file: [../../agents/docker/stickers/.env]
+    environment: { <<: *agent-settings, AGENT: stickers }
+    volumes: ["./guard.mjs:/guard.mjs:ro", "../../contracts/deployments:/deployments:ro", "agent-stickers:/data"]
+
+  agent-frontend:
+    <<: *agent
+    env_file: [../../agents/docker/frontend/.env]
+    environment: { <<: *agent-settings, AGENT: frontend, SANDBOX_URL: "http://agent-sandbox:3900" }
+    volumes: ["./guard.mjs:/guard.mjs:ro", "../../contracts/deployments:/deployments:ro", "agent-frontend:/data"]
+    networks: [default, sandbox]
+    depends_on:
+      backend: { condition: service_healthy }
+      agent-sandbox: { condition: service_healthy }
+
+  # Opens the pages the coding agent wrote. It has no keys, no internet and no way to the platform.
+  agent-sandbox:
+    build: { context: ../../agents, dockerfile: sandbox/Dockerfile }
+    profiles: [agents]
+    init: true
+    networks: [sandbox]
+    read_only: true
+    tmpfs: ["/tmp"]
+    environment: { HOME: /tmp }
+    mem_limit: 2g
+    pids_limit: 512
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3900/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      retries: 12
+
+networks:
+  sandbox:
+    internal: true
+
+volumes:
+  postgres:
+  agent-copywriter:
+  agent-faulty:
+  agent-stickers:
+  agent-frontend:

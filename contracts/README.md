@@ -83,13 +83,13 @@ cast wallet import deployer --interactive
 5. Dry run. This writes no addresses file and sends nothing.
 
 ```bash
-forge script script/Deploy.s.sol --rpc-url gnosis --account deployer
+forge script script/Deploy.s.sol --rpc-url gnosis --account deployer --sender <deployer address>
 ```
 
-6. Deploy by adding `--broadcast`. Then check that the escrow has code before using the addresses file.
+6. Deploy by adding `--broadcast`. Always pass `--sender`: without it the script stops, because the owner would be an address nobody controls. Then check that the escrow has code before using the addresses file.
 
 ```bash
-forge script script/Deploy.s.sol --rpc-url gnosis --account deployer --broadcast
+forge script script/Deploy.s.sol --rpc-url gnosis --account deployer --sender <deployer address> --broadcast
 ```
 
 The question, policy, court and number of jurors are fixed at deployment. Changing one means deploying the escrow again.

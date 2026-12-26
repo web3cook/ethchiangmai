@@ -1,6 +1,6 @@
 "use client";
 
-import { LOCAL_COPY } from "@/lib/network";
+import { DEFAULT_ARBITRATOR, LOCAL_COPY } from "@/lib/network";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
@@ -70,7 +70,7 @@ export default function HireForm({ type }: { type: HiringType }) {
   const [picked, setPicked] = useState("");
   const [tried, setTried] = useState(false);
   const [review, setReview] = useState(DEMO_MODE ? DEFAULT_REVIEW : 0);
-  const [arbitrator, setArbitrator] = useState<"mock" | "kleros">("mock");
+  const [arbitrator, setArbitrator] = useState<"mock" | "kleros">(DEFAULT_ARBITRATOR);
   const copy = COPY[type];
 
   if (listing.isLoading) return <LoadingState />;
