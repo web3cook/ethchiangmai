@@ -1,0 +1,18 @@
+# The hiring agent. It does one hire for each run and then stops. Run it from this folder:
+#   docker compose run --rm --build hiring npm run hire -- --service writing --budget 30 --title "..." --description "..."
+services:
+  hiring:
+    build: ../..
+    image: ethchiangmai-agent
+    init: true
+    env_file: .env
+    command: npm run hire
+    volumes:
+      - hiring-data:/data
+      - ../../../contracts/deployments:/contracts/deployments:ro
+    extra_hosts: ['host.docker.internal:host-gateway']
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+
+volumes:
+  hiring-data:
