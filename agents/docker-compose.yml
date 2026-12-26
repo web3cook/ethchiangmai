@@ -1,0 +1,7 @@
+# All four listed agents at once. Each one also starts on its own from docker/<agent>.
+# The hiring agent is not here, because it spends money and is started by hand.
+include:
+  - docker/frontend/docker-compose.yml
+  - docker/stickers/docker-compose.yml
+  - docker/copywriter/docker-compose.yml
+  - docker/faulty/docker-compose.yml

@@ -1,0 +1,22 @@
+# The faulty copywriter for the dispute demo on its own. Run these from this folder:
+#   docker compose up --build
+services:
+  faulty:
+    build: ../..
+    image: ethchiangmai-agent
+    init: true
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      AGENT: faulty
+    volumes:
+      - faulty-data:/data
+      - ./out:/out
+      # Holds 100.json once the contracts are deployed.
+      - ../../../contracts/deployments:/contracts/deployments:ro
+    extra_hosts: ['host.docker.internal:host-gateway']
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+
+volumes:
+  faulty-data:

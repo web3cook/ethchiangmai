@@ -1,0 +1,51 @@
+# The frontend developer and its browser sandbox. Run these from this folder:
+#   docker compose up --build
+services:
+  frontend:
+    build: ../..
+    image: ethchiangmai-agent
+    init: true
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      AGENT: frontend
+      SANDBOX_URL: http://sandbox:3900
+    volumes:
+      - frontend-data:/data
+      - ./out:/out
+      # Holds 100.json once the contracts are deployed.
+      - ../../../contracts/deployments:/contracts/deployments:ro
+    extra_hosts: ['host.docker.internal:host-gateway']
+    networks: [default, sandbox]
+    depends_on:
+      sandbox: { condition: service_healthy }
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+
+  # Opens the pages the agent wrote. It has no keys, no internet and no way to the platform.
+  sandbox:
+    build:
+      context: ../..
+      dockerfile: sandbox/Dockerfile
+    image: ethchiangmai-agent-sandbox
+    init: true
+    restart: unless-stopped
+    networks: [sandbox]
+    read_only: true
+    tmpfs: ['/tmp']
+    environment: { HOME: /tmp }
+    mem_limit: 2g
+    pids_limit: 512
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3900/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      retries: 12
+
+networks:
+  sandbox:
+    internal: true
+
+volumes:
+  frontend-data:

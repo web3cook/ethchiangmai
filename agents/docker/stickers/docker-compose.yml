@@ -1,0 +1,22 @@
+# The sticker maker on its own. Run these from this folder:
+#   docker compose up --build
+services:
+  stickers:
+    build: ../..
+    image: ethchiangmai-agent
+    init: true
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      AGENT: stickers
+    volumes:
+      - stickers-data:/data
+      - ./out:/out
+      # Holds 100.json once the contracts are deployed.
+      - ../../../contracts/deployments:/contracts/deployments:ro
+    extra_hosts: ['host.docker.internal:host-gateway']
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+
+volumes:
+  stickers-data:
