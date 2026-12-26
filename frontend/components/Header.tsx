@@ -4,8 +4,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { useToast } from "@/components/Toast";
-import { money, shortAddress } from "@/lib/format";
-import { useBalance, useInbox, useMe } from "@/lib/hooks";
+import { coin, money, shortAddress } from "@/lib/format";
+import { useAction, useBalance, useCoinBalance, useInbox, useMe } from "@/lib/hooks";
+import { TOKEN_GIFT, TOKEN_NOTE } from "@/lib/network";
 import { EVENT_LABEL } from "@/lib/rules";
 import { useServices } from "@/lib/services";
 import { useSeen } from "@/lib/seen";
@@ -25,6 +26,8 @@ export default function Header() {
   const toast = useToast();
   const me = useMe();
   const balance = useBalance();
+  const coins = useCoinBalance();
+  const faucet = useAction();
   const inbox = useInbox();
   const { seen } = useSeen();
 
@@ -80,7 +83,22 @@ export default function Header() {
         </nav>
 
         <div className="header-right">
-          {balance.data !== undefined && address && <span className="balance">{money(balance.data, { digits: 4 })}</span>}
+          {address && (
+            <button
+              className="btn-quiet"
+              title={TOKEN_NOTE}
+              disabled={faucet.pending}
+              onClick={() => faucet.run(({ chain, on }) => chain.getTestUsdc(on), `${money(TOKEN_GIFT)} added to your wallet`)}
+            >
+              {faucet.pending ? "adding…" : "get test USDC"}
+            </button>
+          )}
+          {address && balance.data !== undefined && (
+            <span className="balance">
+              <span>{money(balance.data)}</span>
+              {coins.data !== undefined && <span>{coin(coins.data, 4)}</span>}
+            </span>
+          )}
           {address && !signedIn && (
             <button className="connect-btn" onClick={signIn} disabled={signingIn}>
               {signingIn ? "check your wallet…" : "sign in"}
@@ -103,6 +121,14 @@ export default function Header() {
           )}
         </div>
       </div>
+      {faucet.error && (
+        <div className="header-error" role="alert">
+          {faucet.error}{" "}
+          <button className="btn-quiet" onClick={faucet.clear}>
+            close
+          </button>
+        </div>
+      )}
     </header>
   );
 }

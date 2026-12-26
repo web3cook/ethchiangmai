@@ -5,7 +5,7 @@ import { Modal } from "@/components/Modal";
 import { SplitBar, SplitField, readShare } from "@/components/Split";
 import { ActionError, Field } from "@/components/ui";
 import type { Job, Sprint } from "@/lib/api/types";
-import { money } from "@/lib/format";
+import { coin, money } from "@/lib/format";
 import { useAction } from "@/lib/hooks";
 import { REAL_MONEY } from "@/lib/network";
 import { NO_ANSWER_NOTE, STAKE_NOTE } from "@/lib/rules";
@@ -92,7 +92,7 @@ export function DisputeModal({
           <div className="confirm-rows">
             <div className="confirm-row strong">
               <span className="k">You stake now</span>
-              <span className="meter">{money(prepared.stake)}</span>
+              <span className="meter">{coin(prepared.stake)}</span>
             </div>
             <div className="confirm-row">
               <span className="k">Decided by</span>
@@ -118,7 +118,7 @@ export function DisputeModal({
               back
             </button>
             <button className="btn-confirm" onClick={send} disabled={action.pending}>
-              {action.pending ? action.label : `stake ${money(prepared.stake)} and ${opening ? "dispute" : "answer"}`}
+              {action.pending ? action.label : `stake ${coin(prepared.stake)} and ${opening ? "dispute" : "answer"}`}
             </button>
           </div>
         </div>

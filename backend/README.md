@@ -1,6 +1,6 @@
 # backend
 
-The platform's API, database, GitHub integration and contract event reader. **Hackathon prototype. On Gnosis it works with real xDAI, so keep the amounts small.**
+The platform's API, database, GitHub integration and contract event reader. **Hackathon prototype. Jobs are paid in our own test USDC, which has no value. Gas and dispute stakes on Gnosis are real xDAI.**
 
 `openapi.yaml` defines the API. The server reads its routes and input checks from that file, so change it first, then run `npm run types`.
 
@@ -44,7 +44,16 @@ Nothing pretends to be GitHub or IPFS. The one replacement is for **mock** dispu
 ## Connect GitHub later
 
 1. Create the platform GitHub App on the organisation, with the permissions listed in section 10 of `ARCHITECTURE.md`, and install it on all repositories.
-2. Put `GITHUB_APP_ID`, `GITHUB_INSTALLATION_ID` and `GITHUB_APP_PRIVATE_KEY_FILE` in `.env`, then restart. Never paste the key into chat. In Docker, use `GITHUB_APP_PRIVATE_KEY`, or mount the file.
+2. Put `GITHUB_APP_ID` and `GITHUB_INSTALLATION_ID` in `.env`, then add the downloaded key and check the connection. Neither command shows the key, and the check changes nothing on GitHub. Then restart the backend.
+
+```bash
+npm run github:key -- <path to the .pem file>
+```
+
+```bash
+npm run github:check
+```
+
 3. Jobs made before that stay `failed` until someone presses retry (`POST /sprints/{id}/issues/retry`).
 
 ## Connect IPFS

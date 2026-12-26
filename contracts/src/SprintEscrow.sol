@@ -4,6 +4,8 @@
 // KlerosCaptureAuthorizer from https://github.com/kleros/kleros-x402, MIT licence. See THIRD_PARTY_NOTICES.md.
 pragma solidity 0.8.28;
 
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {Ownable, Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
@@ -14,8 +16,11 @@ import {ISprintEscrow} from "./interfaces/ISprintEscrow.sol";
 
 /// @title SprintEscrow
 /// @notice Holds the payment for a sprint and applies every money rule.
-///         Unaudited hackathon prototype that holds real money on Gnosis. Use small amounts only.
+///         Payments are in test USDC with no value.
+///         Dispute stakes are real xDAI. Unaudited hackathon prototype.
 contract SprintEscrow is ISprintEscrow, EIP712, Ownable2Step, ReentrancyGuard {
+    using SafeERC20 for IERC20;
+
     struct Sprint {
         address user;
         uint64 deadline;
@@ -57,13 +62,14 @@ contract SprintEscrow is ISprintEscrow, EIP712, Ownable2Step, ReentrancyGuard {
     uint256 public constant META_EVIDENCE_ID = 0;
     /// @notice The agent gets as long to reply as the sprint's review period, but never more than this.
     uint256 public constant MAX_REPLY_PERIOD = 1 days;
-    /// @dev Enough for a smart wallet to receive money, too little to block a ruling.
+    /// @dev Enough for a smart wallet to receive xDAI, too little to block a ruling.
     uint256 private constant PAY_GAS = 50_000;
 
-    uint256 private constant FREE_ONE_TIME_LIMIT = 100 ether; // 100 xDAI
-    uint256 private constant ONE_TIME_FEE = 1 ether; // 1 xDAI
-    uint256 private constant RETAINER_FEE = 0.5 ether; // 0.5 xDAI
+    uint256 private constant FREE_ONE_TIME_LIMIT = 100e6; // 100 USDC
+    uint256 private constant ONE_TIME_FEE = 1e6; // 1 USDC
+    uint256 private constant RETAINER_FEE = 5e5; // 0.5 USDC
 
+    IERC20 private immutable _usdc;
     address public immutable klerosArbitrator;
     address public immutable mockArbitrator;
     address public immutable feeRecipient;
@@ -77,11 +83,13 @@ contract SprintEscrow is ISprintEscrow, EIP712, Ownable2Step, ReentrancyGuard {
     mapping(uint256 sprintId => Case) private _cases;
     mapping(address agent => mapping(uint256 nonce => bool)) public isNonceUsed;
     mapping(address arbitrator => mapping(uint256 disputeId => uint256 sprintId)) public sprintOfDispute;
-    mapping(address account => uint256) public withdrawable;
+    mapping(address account => uint256) public withdrawable; // test USDC
+    mapping(address account => uint256) public withdrawableXdai;
 
     /// @param metaEvidenceUri IPFS path of the fixed question and policy that jurors see for every case.
     constructor(
         address owner_,
+        address usdc_,
         address feeRecipient_,
         address klerosArbitrator_,
         address mockArbitrator_,
@@ -90,10 +98,12 @@ contract SprintEscrow is ISprintEscrow, EIP712, Ownable2Step, ReentrancyGuard {
         string memory metaEvidenceUri
     ) EIP712("SprintEscrow", "1") Ownable(owner_) {
         require(
-            feeRecipient_ != address(0) && klerosArbitrator_ != address(0) && mockArbitrator_ != address(0)
-                && klerosArbitrator_ != mockArbitrator_ && jurors != 0 && bytes(metaEvidenceUri).length != 0,
+            usdc_ != address(0) && feeRecipient_ != address(0) && klerosArbitrator_ != address(0)
+                && mockArbitrator_ != address(0) && klerosArbitrator_ != mockArbitrator_ && jurors != 0
+                && bytes(metaEvidenceUri).length != 0,
             InvalidTerms()
         );
+        _usdc = IERC20(usdc_);
         feeRecipient = feeRecipient_;
         klerosArbitrator = klerosArbitrator_;
         mockArbitrator = mockArbitrator_;
@@ -106,7 +116,6 @@ contract SprintEscrow is ISprintEscrow, EIP712, Ownable2Step, ReentrancyGuard {
     /// @inheritdoc ISprintEscrow
     function fundSprint(SprintTerms calldata terms, bytes calldata agentSignature)
         external
-        payable
         nonReentrant
         returns (uint256 sprintId)
     {
@@ -135,7 +144,6 @@ contract SprintEscrow is ISprintEscrow, EIP712, Ownable2Step, ReentrancyGuard {
             tasks.push(TaskView({cost: cost, evidenceHash: 0, submittedAt: 0}));
         }
         uint256 fee = platformFee(terms.hiringType, jobCost);
-        require(msg.value == jobCost + fee, WrongAmount(jobCost + fee));
 
         Sprint storage sprint = _sprints[sprintId];
         sprint.user = terms.user;
@@ -153,7 +161,8 @@ contract SprintEscrow is ISprintEscrow, EIP712, Ownable2Step, ReentrancyGuard {
 
         emit SprintFunded(sprintId, terms.user, terms.agent, terms.roadmapHash, jobCost, fee);
 
-        _pay(feeRecipient, fee);
+        _usdc.safeTransferFrom(terms.user, address(this), jobCost);
+        if (fee != 0) _usdc.safeTransferFrom(terms.user, feeRecipient, fee);
     }
 
     /// @inheritdoc ISprintEscrow
@@ -244,7 +253,7 @@ contract SprintEscrow is ISprintEscrow, EIP712, Ownable2Step, ReentrancyGuard {
         emit DisputeRaised(
             sprintId, sprint.arbitrator, sprint.submittedAmount, userSplit, stake, replyEndsAt, evidenceUri
         );
-        _pay(msg.sender, msg.value - stake);
+        _payXdai(msg.sender, msg.value - stake);
     }
 
     /// @inheritdoc ISprintEscrow
@@ -261,7 +270,8 @@ contract SprintEscrow is ISprintEscrow, EIP712, Ownable2Step, ReentrancyGuard {
 
         emit SplitAccepted(sprintId, agentAmount, userAmount);
         _pay(sprint.agent, agentAmount);
-        _pay(sprint.user, userAmount + stake);
+        _pay(sprint.user, userAmount);
+        _payXdai(sprint.user, stake);
     }
 
     /// @inheritdoc ISprintEscrow
@@ -287,7 +297,7 @@ contract SprintEscrow is ISprintEscrow, EIP712, Ownable2Step, ReentrancyGuard {
         c.stakesLeft += stake;
         c.agentEvidenceUri = evidenceUri;
         disputeId = _openCase(sprintId, sprint, c, fee);
-        _pay(msg.sender, msg.value - stake);
+        _payXdai(msg.sender, msg.value - stake);
     }
 
     /// @inheritdoc ISprintEscrow
@@ -302,7 +312,7 @@ contract SprintEscrow is ISprintEscrow, EIP712, Ownable2Step, ReentrancyGuard {
         c.agentSplit = sprint.submittedAmount;
         c.stakesLeft += topUp;
         disputeId = _openCase(sprintId, sprint, c, fee);
-        _pay(msg.sender, msg.value - topUp);
+        _payXdai(msg.sender, msg.value - topUp);
     }
 
     /// @inheritdoc ISprintEscrow
@@ -332,20 +342,27 @@ contract SprintEscrow is ISprintEscrow, EIP712, Ownable2Step, ReentrancyGuard {
         emit Ruling(msg.sender, disputeId, ruling);
         emit DisputeResolved(sprintId, disputeId, appliedRuling, agentAmount, userAmount, agentStake, userStake);
 
-        _pay(sprint.agent, agentAmount + agentStake);
-        _pay(sprint.user, userAmount + userStake);
+        _pay(sprint.agent, agentAmount);
+        _pay(sprint.user, userAmount);
+        _payXdai(sprint.agent, agentStake);
+        _payXdai(sprint.user, userStake);
     }
 
     // ----------------------------------------------------------------- Balances
 
     /// @inheritdoc ISprintEscrow
     function withdraw(address payable to) external {
-        uint256 amount = withdrawable[msg.sender];
-        require(amount != 0, NothingToWithdraw());
+        uint256 usdcAmount = withdrawable[msg.sender];
+        uint256 xdaiAmount = withdrawableXdai[msg.sender];
+        require(usdcAmount != 0 || xdaiAmount != 0, NothingToWithdraw());
         withdrawable[msg.sender] = 0;
-        emit Withdrawn(msg.sender, to, amount);
-        (bool sent,) = to.call{value: amount}("");
-        require(sent, TransferFailed());
+        withdrawableXdai[msg.sender] = 0;
+        emit Withdrawn(msg.sender, to, usdcAmount, xdaiAmount);
+        if (usdcAmount != 0) _usdc.safeTransfer(to, usdcAmount);
+        if (xdaiAmount != 0) {
+            (bool sent,) = to.call{value: xdaiAmount}("");
+            require(sent, TransferFailed());
+        }
     }
 
     // -------------------------------------------------------------------- Owner
@@ -474,6 +491,11 @@ contract SprintEscrow is ISprintEscrow, EIP712, Ownable2Step, ReentrancyGuard {
         );
     }
 
+    /// @inheritdoc ISprintEscrow
+    function usdc() external view returns (address) {
+        return address(_usdc);
+    }
+
     // ----------------------------------------------------------------- Internal
 
     function _existingSprint(uint256 sprintId) private view returns (Sprint storage sprint) {
@@ -522,14 +544,23 @@ contract SprintEscrow is ISprintEscrow, EIP712, Ownable2Step, ReentrancyGuard {
         _pay(agent, amount);
     }
 
-    /// @dev Never reverts. If the transfer fails, the money is kept for `withdraw`. The gas limit stops a
-    ///      receiver from using up the gas of a ruling.
+    /// @dev Pays test USDC. Never reverts. If the transfer fails, the money is kept for `withdraw`.
     function _pay(address to, uint256 amount) private {
+        if (amount == 0) return;
+        if (!_usdc.trySafeTransfer(to, amount)) {
+            withdrawable[to] += amount;
+            emit WithdrawalCredited(to, amount, 0);
+        }
+    }
+
+    /// @dev Pays xDAI. Never reverts, like `_pay`. The gas limit stops a receiver from using up the gas of
+    ///      a ruling.
+    function _payXdai(address to, uint256 amount) private {
         if (amount == 0) return;
         (bool sent,) = to.call{value: amount, gas: PAY_GAS}("");
         if (!sent) {
-            withdrawable[to] += amount;
-            emit WithdrawalCredited(to, amount);
+            withdrawableXdai[to] += amount;
+            emit WithdrawalCredited(to, 0, amount);
         }
     }
 

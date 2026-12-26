@@ -12,13 +12,13 @@ import { closeJob } from './marketplace.js'
 import { services } from './services.js'
 import { type Api, isFunded, type RoadmapRow, type SprintRow } from './types.js'
 
-const XDAI = 10n ** 18n
-const MAX_COST = 10n ** 12n * XDAI // only there to refuse absurd numbers
+const USDC = 10n ** 6n
+const MAX_COST = 10n ** 12n * USDC // only there to refuse absurd numbers
 
 /** The contract charges the same fee. Reading an event with a different fee is logged as an error. */
 export function platformFee(hiringType: Api['HiringType'], jobCost: bigint): bigint {
-  if (hiringType === 'retainer') return XDAI / 2n
-  return jobCost > 100n * XDAI ? XDAI : 0n
+  if (hiringType === 'retainer') return USDC / 2n
+  return jobCost > 100n * USDC ? USDC : 0n
 }
 
 export const hashText = (text: string): Hex => keccak256(stringToBytes(text))
@@ -73,7 +73,7 @@ function checkRoadmap(body: Body<'createRoadmap'>): { deadline: Date; fundBy: Da
   let jobCost = 0n
   const tasks = body.tasks.map((t, i) => {
     const dueDate = wholeSecond(t.dueDate)
-    const cost = t.cost.length > 32 ? MAX_COST + 1n : BigInt(t.cost)
+    const cost = t.cost.length > 20 ? MAX_COST + 1n : BigInt(t.cost)
     if (!t.title.trim()) wrong.push(`tasks.${i}.title`)
     if (!t.acceptanceCriterion.trim()) wrong.push(`tasks.${i}.acceptanceCriterion`)
     if (dueDate > deadline || dueDate.getTime() <= now) wrong.push(`tasks.${i}.dueDate`)
@@ -183,7 +183,7 @@ export const roadmapHandlers: Handlers = {
         await notify(db, [job.agent_address], 'roadmap.approved', { jobId: job.id, sprintId: sprint.id, roadmapId: roadmap.id })
       }
       return {
-        roadmapId: roadmap.id, escrowAddress: chain.escrow, terms: roadmap.terms, agentSignature: roadmap.signature!,
+        roadmapId: roadmap.id, escrowAddress: chain.escrow, usdcAddress: chain.usdc, terms: roadmap.terms, agentSignature: roadmap.signature!,
         jobCost: roadmap.job_cost, platformFee: roadmap.platform_fee, total: (BigInt(roadmap.job_cost) + BigInt(roadmap.platform_fee)).toString(),
       }
     })

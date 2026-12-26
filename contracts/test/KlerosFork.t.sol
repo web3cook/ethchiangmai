@@ -7,6 +7,7 @@ import {ISprintEscrow} from "../src/interfaces/ISprintEscrow.sol";
 import {IArbitrator} from "../src/interfaces/IKlerosV1.sol";
 import {MockArbitrator} from "../src/MockArbitrator.sol";
 import {SprintEscrow} from "../src/SprintEscrow.sol";
+import {TestUSDC} from "../src/TestUSDC.sol";
 
 interface IKlerosLiquid is IArbitrator {
     function phase() external view returns (uint8);
@@ -32,8 +33,10 @@ contract KlerosForkTest is Test {
     IKlerosLiquid constant KLEROS = IKlerosLiquid(0x9C1dA9A04925bDfDedf0f6421bC7EEa8305F9002);
     uint96 constant COURT = 21;
 
+    TestUSDC usdc;
     SprintEscrow escrow;
     address user = makeAddr("sprint escrow fork user");
+    address platform = makeAddr("sprint escrow fork platform");
     address agent;
     uint256 agentKey;
     uint256 fee;
@@ -44,15 +47,20 @@ contract KlerosForkTest is Test {
         vm.createSelectFork(rpc);
         assertEq(block.chainid, 100);
         (agent, agentKey) = makeAddrAndKey("sprint escrow fork agent");
+        usdc = new TestUSDC();
         escrow = new SprintEscrow(
             address(this),
-            address(this),
+            address(usdc),
+            platform,
             address(KLEROS),
             address(new MockArbitrator(address(this), 1)),
             COURT,
             1,
             "/ipfs/QmTest"
         );
+        usdc.mint(user, 5001e6); // the job and the 1 USDC fee
+        vm.prank(user);
+        usdc.approve(address(escrow), 5001e6);
         vm.deal(user, 10 ether);
         vm.deal(agent, 10 ether);
     }
@@ -60,16 +68,14 @@ contract KlerosForkTest is Test {
     function test_fork_jurorPicksTheAgentsSplit() public {
         (uint256 id, uint256 disputeId) = _openCase(true);
         _runCourt(disputeId, 2, true);
-        assertEq(agent.balance, 10.04 ether, "split paid and stake back");
-        assertEq(user.balance, 10 ether - 0.04 ether - fee, "paid the split and the juror");
+        _assertPaid(4000e6, 10 ether, 10 ether - fee); // the user's stake paid the juror
         _assertClosed(id);
     }
 
     function test_fork_jurorPicksTheUsersSplitAgainstASilentAgent() public {
         (uint256 id, uint256 disputeId) = _openCase(false);
         _runCourt(disputeId, 1, true);
-        assertEq(agent.balance, 10.01 ether);
-        assertEq(user.balance, 10 ether - 0.01 ether - fee);
+        _assertPaid(1000e6, 10 ether, 10 ether - fee);
         _assertClosed(id);
     }
 
@@ -77,15 +83,14 @@ contract KlerosForkTest is Test {
     function test_fork_jurorNeverVotes() public {
         (uint256 id, uint256 disputeId) = _openCase(true);
         _runCourt(disputeId, 0, false);
-        assertEq(agent.balance, 10 ether + 0.025 ether - fee / 2);
-        assertEq(user.balance, 10 ether - 0.025 ether - fee / 2);
+        _assertPaid(2500e6, 10 ether - fee / 2, 10 ether - fee / 2);
         _assertClosed(id);
     }
 
-    /// @dev A 5 cent job. The user offers 1 cent and the agent asks for 4.
+    /// @dev A job of 5,000 test USDC. The user offers 1,000 and the agent asks for 4,000.
     function _openCase(bool agentReplies) private returns (uint256 id, uint256 disputeId) {
         uint256[] memory costs = new uint256[](1);
-        costs[0] = 0.05 ether;
+        costs[0] = 5000e6;
         ISprintEscrow.SprintTerms memory terms = ISprintEscrow.SprintTerms({
             user: user,
             agent: agent,
@@ -100,18 +105,18 @@ contract KlerosForkTest is Test {
         });
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(agentKey, escrow.hashTerms(terms));
         vm.prank(user);
-        id = escrow.fundSprint{value: 0.05 ether}(terms, abi.encodePacked(r, s, v));
+        id = escrow.fundSprint(terms, abi.encodePacked(r, s, v));
         vm.prank(agent);
         escrow.submitTask(id, 0, keccak256("evidence"));
 
         fee = escrow.requiredStake(id);
         emit log_named_decimal_uint("Juror fee in xDAI", fee, 18);
         vm.prank(user);
-        escrow.raiseDispute{value: fee}(id, 0.01 ether, "/ipfs/QmUser");
+        escrow.raiseDispute{value: fee}(id, 1000e6, "/ipfs/QmUser");
         uint256 gasBefore = gasleft();
         if (agentReplies) {
             vm.prank(agent);
-            disputeId = escrow.replyToDispute{value: fee}(id, 0.04 ether, "/ipfs/QmAgent");
+            disputeId = escrow.replyToDispute{value: fee}(id, 4000e6, "/ipfs/QmAgent");
         } else {
             vm.warp(vm.getBlockTimestamp() + 10 minutes + 1);
             disputeId = escrow.openCaseWithoutReply(id);
@@ -171,5 +176,14 @@ contract KlerosForkTest is Test {
         assertEq(uint8(escrow.getSprint(id).status), uint8(ISprintEscrow.SprintStatus.Resolved));
         assertEq(address(escrow).balance, 0);
         assertEq(escrow.withdrawable(user) + escrow.withdrawable(agent), 0);
+        assertEq(escrow.withdrawableXdai(user) + escrow.withdrawableXdai(agent), 0);
+    }
+
+    function _assertPaid(uint256 toAgent, uint256 agentXdai, uint256 userXdai) private view {
+        assertEq(usdc.balanceOf(agent), toAgent);
+        assertEq(usdc.balanceOf(user), 5000e6 - toAgent);
+        assertEq(usdc.balanceOf(platform), 1e6);
+        assertEq(agent.balance, agentXdai);
+        assertEq(user.balance, userXdai);
     }
 }

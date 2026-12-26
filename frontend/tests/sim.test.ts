@@ -81,6 +81,7 @@ describe("one-time job", () => {
   ] as const)("ruling %i pays the agent %i and the user %i in all", async (choice, agent, user) => {
     const w = world();
     const start = [await w.userChain.balance(), await w.agentChain.balance()];
+    const coins = [await w.userChain.coinBalance(), await w.agentChain.coinBalance()];
     const { id, stake, answer } = await disputed(w);
     const disputeId = await answer(70);
     await w.userChain.giveMockRuling(disputeId, choice, w.on);
@@ -88,8 +89,10 @@ describe("one-time job", () => {
     expect((await w.agent.getDispute(id))!.result).toMatchObject({ choice });
     // Exactly one stake pays the juror: the loser's, or half of each when the juror refuses.
     const lost = { 0: [stake / 2n, stake / 2n], 1: [0n, stake], 2: [stake, 0n] }[choice];
-    expect(await w.agentChain.balance()).toBe(start[1] + BigInt(usd(agent)) - lost[1]);
-    expect(await w.userChain.balance()).toBe(start[0] - BigInt(usd(agent)) - lost[0]);
+    expect(await w.agentChain.balance()).toBe(start[1] + BigInt(usd(agent)));
+    expect(await w.userChain.balance()).toBe(start[0] - BigInt(usd(agent)));
+    expect(await w.agentChain.coinBalance()).toBe(coins[1] - lost[1]);
+    expect(await w.userChain.coinBalance()).toBe(coins[0] - lost[0]);
     await expect(w.userChain.giveMockRuling(disputeId, 2, w.on)).rejects.toThrow(/already/);
   });
 
@@ -136,13 +139,15 @@ describe("one-time job", () => {
   ] as const)("a silent agent still gets a ruling: %i pays the agent %i", async (choice, agent, user) => {
     const w = world();
     const start = await w.userChain.balance();
+    const coins = await w.userChain.coinBalance();
     const { id, stake } = await disputed(w);
     w.forward(121_000);
     const d = (await w.user.getDispute(id))!;
     expect(d).toMatchObject({ status: "open", splits: { agent: null } });
     await w.userChain.giveMockRuling(d.disputeId!, choice, w.on);
     expect((await w.user.getSprint(id)).amounts).toMatchObject({ paidToAgent: usd(agent), refundedToUser: usd(user) });
-    expect(await w.userChain.balance()).toBe(start - BigInt(usd(agent)) - stake);
+    expect(await w.userChain.balance()).toBe(start - BigInt(usd(agent)));
+    expect(await w.userChain.coinBalance()).toBe(coins - stake);
   });
 
   it("a new version clears the old approval, and a cancelled one cannot be paid", async () => {
@@ -175,7 +180,7 @@ describe("monthly subscription", () => {
     const w = world();
     const job = await w.request("retainer");
     const funding = await w.fund((await w.offer(job.id, 200)).id);
-    expect(funding.platformFee).toBe("500000000000000000");
+    expect(funding.platformFee).toBe("500000");
     const next = await w.offer(job.id, 210);
     let now = await w.user.getJob(job.id);
     expect(now.sprints.map((s) => s.status)).toEqual(["active", "roadmap_sent"]);

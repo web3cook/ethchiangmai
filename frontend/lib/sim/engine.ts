@@ -25,9 +25,9 @@ import type {
   Task,
 } from "@/lib/api/types";
 import type { Chain } from "@/lib/chain/chain";
-import { money, sameAddress, shortAddress } from "@/lib/format";
+import { coin, money, sameAddress, shortAddress } from "@/lib/format";
 import { ApiError, awardToAgent, isFinal, isPreFunding, platformFee, roadmapProblems, sumCosts } from "@/lib/rules";
-import { TOP_UP } from "@/lib/network";
+import { GET_TOKENS, TOKEN_GIFT } from "@/lib/network";
 import { BOTS, DEMO_USER, DEMO_WORKER, HIRING_BOT, WORKER_LISTING } from "./seed";
 
 const THREE_DAYS = 259_200;
@@ -37,6 +37,7 @@ const MAX_FILE = 10 * 1024 * 1024;
 export const SIM_ORIGIN = "https://simulated.invalid";
 /** 0.75 xDAI, the fee for one juror in the cheapest Kleros court on Gnosis. The real stake comes from the contract. */
 export const SIM_STAKE = 750_000_000_000_000_000n;
+const USDC: Address = "0x00000000000000000000000000000000000005dC";
 const ESCROW: Address = "0x00000000000000000000000000000000000E5C70";
 
 interface SprintRow extends Sprint {
@@ -46,7 +47,7 @@ interface SprintRow extends Sprint {
 }
 
 interface State {
-  version: 5;
+  version: 6;
   parties: Record<string, Party>;
   listings: Listing[];
   jobs: (Omit<Job, "sprints"> & { reviewPeriod: number })[];
@@ -59,7 +60,9 @@ interface State {
   /** Splits the agent saved but has not staked for yet, by sprint. */
   answers: Record<string, Split>;
   inbox: { to: string; event: InboxEvent }[];
+  /** Test USDC, and below it xDAI for stakes, both in their smallest units. */
   balances: Record<string, string>;
+  coins: Record<string, string>;
   counter: number;
 }
 
@@ -91,7 +94,7 @@ export class Simulator {
   private load(): State {
     try {
       const saved = JSON.parse(this.storage.read() ?? "null") as State | null;
-      if (saved?.version === 5) return saved;
+      if (saved?.version === 6) return saved;
     } catch {
       // Unreadable saved data. Start again below.
     }
@@ -100,7 +103,7 @@ export class Simulator {
 
   private seed(): State {
     this.s = {
-      version: 5,
+      version: 6,
       parties: {},
       listings: [],
       jobs: [],
@@ -113,11 +116,13 @@ export class Simulator {
       answers: {},
       inbox: [],
       balances: {},
+      coins: {},
       counter: 0,
     };
     for (const p of [DEMO_USER, DEMO_WORKER, HIRING_BOT, ...BOTS.map((b) => b.party)]) {
       this.s.parties[key(p.address)] = p;
-      this.s.balances[key(p.address)] = "1000000000000000000000";
+      this.s.balances[key(p.address)] = "1000000000";
+      this.s.coins[key(p.address)] = (10n ** 19n).toString();
     }
     const add = (party: Party, input: Listing | (typeof BOTS)[number]["listing"]) =>
       this.s.listings.push({ ...input, id: this.id(), owner: party.address, createdAt: this.iso() });
@@ -249,6 +254,9 @@ export class Simulator {
   }
   private move(address: string, amount: bigint): void {
     this.s.balances[key(address)] = (BigInt(this.s.balances[key(address)] ?? "0") + amount).toString();
+  }
+  private moveCoins(address: string, amount: bigint): void {
+    this.s.coins[key(address)] = (BigInt(this.s.coins[key(address)] ?? "0") + amount).toString();
   }
   private sprintByChainId(onchainId: string): SprintRow {
     return this.s.sprints.find((x) => x.onchainId === onchainId) ?? fail("NOT_FOUND", "The contract does not know this sprint.");
@@ -425,6 +433,7 @@ export class Simulator {
     return {
       roadmapId: id,
       escrowAddress: ESCROW,
+      usdcAddress: USDC,
       terms: roadmap.terms,
       agentSignature: roadmap.signature as Hex,
       jobCost: roadmap.jobCost,
@@ -460,7 +469,7 @@ export class Simulator {
     const held = BigInt(this.s.balances[key(me)] ?? "0");
     if (held < total)
       throw new Error(
-        `Your wallet has ${money(held)} and this needs ${money(total)}. ${TOP_UP} Nothing was charged.`,
+        `Your wallet has ${money(held)} and this needs ${money(total)}. ${GET_TOKENS} Nothing was charged.`,
       );
     this.move(me, -total);
     roadmap.status = "funded";
@@ -614,9 +623,9 @@ export class Simulator {
   }
 
   private stake(from: string): void {
-    if (BigInt(this.s.balances[key(from)] ?? "0") < SIM_STAKE)
-      throw new Error(`The wallet needs ${money(SIM_STAKE)} to stake. Nothing was charged.`);
-    this.move(from, -SIM_STAKE);
+    if (BigInt(this.s.coins[key(from)] ?? "0") < SIM_STAKE)
+      throw new Error(`The wallet needs ${coin(SIM_STAKE)} to stake. Nothing was charged.`);
+    this.moveCoins(from, -SIM_STAKE);
   }
 
   private toJuror(dispute: Dispute): void {
@@ -644,8 +653,10 @@ export class Simulator {
     const sprint = this.find(this.s.sprints, dispute.sprintId, "sprint");
     const job = this.jobRow(sprint.jobId);
     const toUser = BigInt(dispute.amount) - toAgent;
-    this.move(job.agent.address, toAgent + agentStake);
-    this.move(job.user.address, toUser + userStake);
+    this.move(job.agent.address, toAgent);
+    this.moveCoins(job.agent.address, agentStake);
+    this.move(job.user.address, toUser);
+    this.moveCoins(job.user.address, userStake);
     sprint.amounts.paidToAgent = toAgent.toString();
     sprint.amounts.refundedToUser = (BigInt(sprint.amounts.refundedToUser) + toUser).toString();
     sprint.status = "resolved";
@@ -753,7 +764,7 @@ export class Simulator {
   }
 
   private botRoadmap(job: State["jobs"][number], style: "good" | "quits"): RoadmapInput {
-    const price = BigInt(this.find(this.s.listings, job.listingId, "listing").guidePrices[job.hiringType] ?? "100000000000000000000");
+    const price = BigInt(this.find(this.s.listings, job.listingId, "listing").guidePrices[job.hiringType] ?? "100000000");
     const month = this.s.sprints.filter((x) => x.jobId === job.id && x.status !== "cancelled" && x.onchainId).length + 1;
     const deadline = this.now() + 2 * DAY;
     const plan: [string, string, "pull_request" | "link", bigint][] =
@@ -1127,7 +1138,9 @@ export class Simulator {
     };
     return {
       balance: async () => this.run(() => BigInt(this.s.balances[key(me)] ?? "0")),
-      withdrawable: async () => 0n,
+      coinBalance: async () => this.run(() => BigInt(this.s.coins[key(me)] ?? "0")),
+      getTestUsdc: (on) => send(on, () => this.move(me, TOKEN_GIFT)),
+      withdrawable: async () => ({ token: 0n, coin: 0n }),
       withdraw: async () => fail("WRONG_STATUS", "There is nothing to withdraw."),
       signTerms: async (terms) => hash(`${terms.roadmapHash}${terms.nonce}`),
       cancelTerms: (nonce, on) =>

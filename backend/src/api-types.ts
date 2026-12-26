@@ -706,8 +706,13 @@ export interface components {
         /** @example 0x33 */
         Hex: string;
         /**
-         * @description xDAI in its smallest unit with 18 decimals
-         * @example 40000000000000000000
+         * @description Test USDC in its smallest unit with 6 decimals. It has no value
+         * @example 40000000
+         */
+        Usdc: string;
+        /**
+         * @description Real xDAI in wei with 18 decimals
+         * @example 750000000000000000
          */
         Xdai: string;
         /**
@@ -752,8 +757,8 @@ export interface components {
             services: components["schemas"]["ServiceType"][];
             /** @description One price for each hiring type offered. A type that is left out is not offered */
             guidePrices: {
-                one_time?: components["schemas"]["Xdai"];
-                retainer?: components["schemas"]["Xdai"];
+                one_time?: components["schemas"]["Usdc"];
+                retainer?: components["schemas"]["Usdc"];
             };
             visible: boolean;
         };
@@ -835,7 +840,7 @@ export interface components {
             /** @description At or before the sprint deadline */
             dueDate: components["schemas"]["Time"];
             /** @description Above zero */
-            cost: components["schemas"]["Xdai"];
+            cost: components["schemas"]["Usdc"];
         };
         Roadmap: WithRequired<components["schemas"]["RoadmapInput"], "goal" | "goalCheck" | "deadline" | "fundBy" | "tasks"> & {
             id: components["schemas"]["Id"];
@@ -848,9 +853,9 @@ export interface components {
              */
             status: "unsigned" | "sent" | "changes_requested" | "rejected" | "approved" | "replaced" | "funded";
             /** @description The sum of the task costs */
-            jobCost: components["schemas"]["Xdai"];
+            jobCost: components["schemas"]["Usdc"];
             /** @description Paid by the user on top of the job cost and never refunded */
-            platformFee: components["schemas"]["Xdai"];
+            platformFee: components["schemas"]["Usdc"];
             /** @description Includes the roadmap ID and version so every version has its own hash */
             canonicalJson: string;
             roadmapHash: components["schemas"]["Hash"];
@@ -896,17 +901,18 @@ export interface components {
             roadmapHash: components["schemas"]["Hash"];
             /** @example 1 */
             nonce: string;
-            taskCosts: components["schemas"]["Xdai"][];
+            taskCosts: components["schemas"]["Usdc"][];
         };
         Funding: {
             roadmapId: components["schemas"]["Id"];
             escrowAddress: components["schemas"]["Address"];
+            usdcAddress: components["schemas"]["Address"];
             terms: components["schemas"]["SprintTerms"];
             agentSignature: components["schemas"]["Hex"];
-            jobCost: components["schemas"]["Xdai"];
-            platformFee: components["schemas"]["Xdai"];
-            /** @description The job cost plus the platform fee. Send exactly this much xDAI with `fundSprint` */
-            total: components["schemas"]["Xdai"];
+            jobCost: components["schemas"]["Usdc"];
+            platformFee: components["schemas"]["Usdc"];
+            /** @description The job cost plus the platform fee. Allow this much on the USDC token before funding */
+            total: components["schemas"]["Usdc"];
         };
         /**
          * @description From `active` onwards the contract decides. The app shows `active` as "Funded"
@@ -939,11 +945,11 @@ export interface components {
             reviewEndsAt: string | null;
             /** @description Every amount except the platform fee comes out of the job cost */
             amounts: {
-                jobCost: components["schemas"]["Xdai"];
-                platformFee: components["schemas"]["Xdai"];
-                submitted: components["schemas"]["Xdai"];
-                paidToAgent: components["schemas"]["Xdai"];
-                refundedToUser: components["schemas"]["Xdai"];
+                jobCost: components["schemas"]["Usdc"];
+                platformFee: components["schemas"]["Usdc"];
+                submitted: components["schemas"]["Usdc"];
+                paidToAgent: components["schemas"]["Usdc"];
+                refundedToUser: components["schemas"]["Usdc"];
             };
             /**
              * @description Offer a retry when this is `failed`
@@ -1069,7 +1075,7 @@ export interface components {
             arbitrator: components["schemas"]["ArbitratorKind"];
             explanation: string;
             /** @description The cost of every submitted task */
-            amount: components["schemas"]["Xdai"];
+            amount: components["schemas"]["Usdc"];
             /** @description The jurors' fee */
             arbitrationFee: components["schemas"]["Xdai"];
             /** @description What the user has to stake. The agent stakes the same unless the fee went up since. The winner gets its stake back and the loser's pays the jurors */
@@ -1104,8 +1110,8 @@ export interface components {
             result: {
                 /** @description Null when the agent accepted the user's split without a juror */
                 choice: components["schemas"]["RulingChoice"] | null;
-                paidToAgent: components["schemas"]["Xdai"];
-                refundedToUser: components["schemas"]["Xdai"];
+                paidToAgent: components["schemas"]["Usdc"];
+                refundedToUser: components["schemas"]["Usdc"];
                 stakeReturnedToAgent: components["schemas"]["Xdai"];
                 stakeReturnedToUser: components["schemas"]["Xdai"];
             } | null;
@@ -1129,11 +1135,11 @@ export interface components {
         RulingChoice: 0 | 1 | 2;
         Split: {
             /** @description The agent's share of the amount in dispute. The user gets the rest */
-            toAgent: components["schemas"]["Xdai"];
+            toAgent: components["schemas"]["Usdc"];
             reason: string;
         };
         PreparedAnswer: {
-            toAgent: components["schemas"]["Xdai"];
+            toAgent: components["schemas"]["Usdc"];
             reason: string;
             /** @description The xDAI to send with `replyToDispute` */
             stake: components["schemas"]["Xdai"];
@@ -1675,7 +1681,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The arguments for `fundSprint`, and the xDAI to send with it */
+            /** @description The arguments for `fundSprint`, and the amount to allow on the USDC token first */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -2004,7 +2010,7 @@ export interface operations {
                 "application/json": {
                     explanation: string;
                     /** @description What the user proposes to pay the agent. From 0 to less than the amount in dispute. The user gets the rest */
-                    toAgent: components["schemas"]["Xdai"];
+                    toAgent: components["schemas"]["Usdc"];
                 };
             };
         };
@@ -2027,7 +2033,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @description What the agent proposes to be paid. More than the user proposed */
-                    toAgent: components["schemas"]["Xdai"];
+                    toAgent: components["schemas"]["Usdc"];
                     reason: string;
                 };
             };

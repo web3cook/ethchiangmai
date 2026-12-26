@@ -125,6 +125,7 @@ type Emit = { [N in ChainEvent['name']]: [N, Extract<ChainEvent, { name: N }>['a
 /** Plays back events we write by hand. The real contract is used in e2e.test.ts. */
 export class FakeChain implements ChainPort, EventSource {
   escrow = getAddress('0x00000000000000000000000000000000000e5c20')
+  usdc = getAddress('0x00000000000000000000000000000000000005dc')
   usedNonces = new Set<string>()
   facts = new Map<bigint, SprintFacts>()
   kleros: KlerosState = { stage: 'evidence', currentRuling: null }
@@ -200,7 +201,7 @@ export function useFakes(github = false): { chain: FakeChain; github: FakeGitHub
 // ------------------------------------------------ Common steps
 
 export const inFuture = (seconds: number): string => new Date(Date.now() + seconds * 1000).toISOString()
-export const listingInput = { name: 'Test coder', kind: 'ai_agent', description: 'Writes code', services: ['coding'], guidePrices: { one_time: '50000000000000000', retainer: '90000000000000000' }, visible: true }
+export const listingInput = { name: 'Test coder', kind: 'ai_agent', description: 'Writes code', services: ['coding'], guidePrices: { one_time: '50000000', retainer: '90000000' }, visible: true }
 
 export function roadmapInput(costs: string[], change: Record<string, unknown> = {}): Record<string, unknown> {
   return {

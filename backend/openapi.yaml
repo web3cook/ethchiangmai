@@ -8,7 +8,10 @@ info:
 
     - The API never moves money. It prepares data, and the caller sends the transaction from their own wallet.
     - Payment states change only when the backend has read the matching contract event.
-    - Money is xDAI, the native coin of Gnosis, as a string of its smallest unit (wei) with 18 decimals. "1000000000000000000" is 1 xDAI. This is real money.
+    - Jobs are paid in the platform's own test USDC, which has no value. Show it with a "Test money" label. Amounts are
+      strings of its smallest unit with 6 decimals. "1000000" is 1 USDC.
+    - Dispute stakes and the jurors' fee are real xDAI, the native coin of Gnosis, as strings of wei with 18 decimals.
+      "1000000000000000000" is 1 xDAI.
     - Times are ISO 8601 in UTC. Hashes and addresses are hex strings that start with 0x.
     - Lists return `nextCursor`, the position after the last item. Send it back as `after` to read on. An empty `items`
       means there is nothing more yet, and `nextCursor` then stays the same. It is null only if the list has always been empty.
@@ -310,7 +313,7 @@ paths:
       summary: The user approves the latest version and gets what is needed to fund it
       responses:
         '200':
-          description: The arguments for `fundSprint`, and the xDAI to send with it
+          description: The arguments for `fundSprint`, and the amount to allow on the USDC token first
           content: { application/json: { schema: { $ref: '#/components/schemas/Funding' } } }
         4XX: { $ref: '#/components/responses/Error' }
   /roadmaps/{roadmapId}/request-changes:
@@ -539,7 +542,7 @@ paths:
               required: [explanation, toAgent]
               properties:
                 explanation: { type: string, minLength: 1, maxLength: 5000 }
-                toAgent: { $ref: '#/components/schemas/Xdai', description: What the user proposes to pay the agent. From 0 to less than the amount in dispute. The user gets the rest }
+                toAgent: { $ref: '#/components/schemas/Usdc', description: What the user proposes to pay the agent. From 0 to less than the amount in dispute. The user gets the rest }
       responses:
         '200': { $ref: '#/components/responses/Dispute' }
         4XX: { $ref: '#/components/responses/Error' }
@@ -564,7 +567,7 @@ paths:
               type: object
               required: [toAgent, reason]
               properties:
-                toAgent: { $ref: '#/components/schemas/Xdai', description: What the agent proposes to be paid. More than the user proposed, up to the amount in dispute }
+                toAgent: { $ref: '#/components/schemas/Usdc', description: What the agent proposes to be paid. More than the user proposed, up to the amount in dispute }
                 reason: { type: string, minLength: 1, maxLength: 5000 }
       responses:
         '200':
@@ -746,7 +749,8 @@ components:
     Address: { type: string, pattern: '^0x[0-9a-fA-F]{40}$', examples: ['0x1111111111111111111111111111111111111111'] }
     Hash: { type: string, pattern: '^0x[0-9a-f]{64}$', examples: ['0x2222222222222222222222222222222222222222222222222222222222222222'] }
     Hex: { type: string, pattern: '^0x([0-9a-fA-F]{2})*$', examples: ['0x33'] }
-    Xdai: { type: string, description: xDAI in its smallest unit with 18 decimals, pattern: '^(0|[1-9][0-9]*)$', examples: ['40000000000000000000'] }
+    Usdc: { type: string, description: Test USDC in its smallest unit with 6 decimals. It has no value, pattern: '^(0|[1-9][0-9]*)$', examples: ['40000000'] }
+    Xdai: { type: string, description: Real xDAI in wei with 18 decimals, pattern: '^(0|[1-9][0-9]*)$', examples: ['750000000000000000'] }
     Time: { type: string, format: date-time, examples: ['2026-12-27T02:00:00Z'] }
     Cursor: { type: [string, 'null'], examples: [null] }
     PartyKind: { type: string, enum: [person, ai_agent] }
@@ -809,8 +813,8 @@ components:
           minProperties: 1
           additionalProperties: false
           properties:
-            one_time: { $ref: '#/components/schemas/Xdai' }
-            retainer: { $ref: '#/components/schemas/Xdai' }
+            one_time: { $ref: '#/components/schemas/Usdc' }
+            retainer: { $ref: '#/components/schemas/Usdc' }
         visible: { type: boolean }
     Listing:
       type: object
@@ -895,7 +899,7 @@ components:
         acceptanceCriterion: { type: string, minLength: 1, maxLength: 2000 }
         evidenceType: { $ref: '#/components/schemas/EvidenceType' }
         dueDate: { $ref: '#/components/schemas/Time', description: At or before the sprint deadline }
-        cost: { $ref: '#/components/schemas/Xdai', description: Above zero }
+        cost: { $ref: '#/components/schemas/Usdc', description: Above zero }
     Roadmap:
       type: object
       required: [id, jobId, sprintId, version, status, goal, goalCheck, deadline, fundBy, tasks, jobCost, platformFee, canonicalJson, roadmapHash, terms, signature, comment, createdAt]
@@ -911,8 +915,8 @@ components:
               type: string
               enum: [unsigned, sent, changes_requested, rejected, approved, replaced, funded]
               description: Replaced means the agent signed a newer version, or cancelled these terms on the contract
-            jobCost: { $ref: '#/components/schemas/Xdai', description: The sum of the task costs }
-            platformFee: { $ref: '#/components/schemas/Xdai', description: Paid by the user on top of the job cost and never refunded }
+            jobCost: { $ref: '#/components/schemas/Usdc', description: The sum of the task costs }
+            platformFee: { $ref: '#/components/schemas/Usdc', description: Paid by the user on top of the job cost and never refunded }
             canonicalJson: { type: string, description: Includes the roadmap ID and version so every version has its own hash }
             roadmapHash: { $ref: '#/components/schemas/Hash' }
             terms: { $ref: '#/components/schemas/SprintTerms' }
@@ -933,18 +937,19 @@ components:
         reviewPeriod: { type: integer, description: Seconds, examples: [259200] }
         roadmapHash: { $ref: '#/components/schemas/Hash' }
         nonce: { type: string, pattern: '^[0-9]+$', examples: ['1'] }
-        taskCosts: { type: array, items: { $ref: '#/components/schemas/Xdai' } }
+        taskCosts: { type: array, items: { $ref: '#/components/schemas/Usdc' } }
     Funding:
       type: object
-      required: [roadmapId, escrowAddress, terms, agentSignature, jobCost, platformFee, total]
+      required: [roadmapId, escrowAddress, usdcAddress, terms, agentSignature, jobCost, platformFee, total]
       properties:
         roadmapId: { $ref: '#/components/schemas/Id' }
         escrowAddress: { $ref: '#/components/schemas/Address' }
+        usdcAddress: { $ref: '#/components/schemas/Address' }
         terms: { $ref: '#/components/schemas/SprintTerms' }
         agentSignature: { $ref: '#/components/schemas/Hex' }
-        jobCost: { $ref: '#/components/schemas/Xdai' }
-        platformFee: { $ref: '#/components/schemas/Xdai' }
-        total: { $ref: '#/components/schemas/Xdai', description: The job cost plus the platform fee. Send exactly this much xDAI with `fundSprint` }
+        jobCost: { $ref: '#/components/schemas/Usdc' }
+        platformFee: { $ref: '#/components/schemas/Usdc' }
+        total: { $ref: '#/components/schemas/Usdc', description: The job cost plus the platform fee. Allow this much on the USDC token before funding }
 
     SprintStatus:
       type: string
@@ -968,11 +973,11 @@ components:
           description: Every amount except the platform fee comes out of the job cost
           required: [jobCost, platformFee, submitted, paidToAgent, refundedToUser]
           properties:
-            jobCost: { $ref: '#/components/schemas/Xdai' }
-            platformFee: { $ref: '#/components/schemas/Xdai' }
-            submitted: { $ref: '#/components/schemas/Xdai' }
-            paidToAgent: { $ref: '#/components/schemas/Xdai' }
-            refundedToUser: { $ref: '#/components/schemas/Xdai' }
+            jobCost: { $ref: '#/components/schemas/Usdc' }
+            platformFee: { $ref: '#/components/schemas/Usdc' }
+            submitted: { $ref: '#/components/schemas/Usdc' }
+            paidToAgent: { $ref: '#/components/schemas/Usdc' }
+            refundedToUser: { $ref: '#/components/schemas/Usdc' }
         issuesStatus: { type: string, enum: [not_started, creating, ready, failed], description: Offer a retry when this is `failed` }
         tasks: { type: array, description: Empty until funded, items: { $ref: '#/components/schemas/Task' } }
         transactions:
@@ -1093,7 +1098,7 @@ components:
         status: { type: string, enum: [prepared, open, resolved], description: While it is open and `disputeId` is null the agent still has to answer }
         arbitrator: { $ref: '#/components/schemas/ArbitratorKind' }
         explanation: { type: string }
-        amount: { $ref: '#/components/schemas/Xdai', description: The cost of every submitted task }
+        amount: { $ref: '#/components/schemas/Usdc', description: The cost of every submitted task }
         arbitrationFee: { $ref: '#/components/schemas/Xdai', description: The jurors' fee, read from the contract }
         stake: { $ref: '#/components/schemas/Xdai', description: What the user has to stake. The agent stakes the same unless the fee went up since. The winner gets its stake back and the loser's pays the jurors }
         answerBy: { type: [string, 'null'], format: date-time, description: The agent's last moment to propose a split and stake. Null before the user has staked, examples: ['2026-12-27T00:00:00Z'] }
@@ -1117,8 +1122,8 @@ components:
               required: [choice, paidToAgent, refundedToUser, stakeReturnedToAgent, stakeReturnedToUser]
               properties:
                 choice: { description: Null when the agent accepted the user's split without a juror, oneOf: [{ $ref: '#/components/schemas/RulingChoice' }, { type: 'null' }] }
-                paidToAgent: { $ref: '#/components/schemas/Xdai' }
-                refundedToUser: { $ref: '#/components/schemas/Xdai' }
+                paidToAgent: { $ref: '#/components/schemas/Usdc' }
+                refundedToUser: { $ref: '#/components/schemas/Usdc' }
                 stakeReturnedToAgent: { $ref: '#/components/schemas/Xdai' }
                 stakeReturnedToUser: { $ref: '#/components/schemas/Xdai' }
             - type: 'null'
@@ -1130,13 +1135,13 @@ components:
       type: object
       required: [toAgent, reason]
       properties:
-        toAgent: { $ref: '#/components/schemas/Xdai', description: The agent's share of the amount in dispute. The user gets the rest }
+        toAgent: { $ref: '#/components/schemas/Usdc', description: The agent's share of the amount in dispute. The user gets the rest }
         reason: { type: string }
     PreparedAnswer:
       type: object
       required: [toAgent, reason, stake, evidenceUri]
       properties:
-        toAgent: { $ref: '#/components/schemas/Xdai' }
+        toAgent: { $ref: '#/components/schemas/Usdc' }
         reason: { type: string }
         stake: { $ref: '#/components/schemas/Xdai', description: The xDAI to send with `replyToDispute` }
         evidenceUri: { type: string, description: Pass it to `replyToDispute` as it is }

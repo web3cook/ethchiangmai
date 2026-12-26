@@ -1,6 +1,6 @@
 # Sprint payment dispute policy
 
-Policy for an unaudited hackathon project on Gnosis. The payments are real xDAI.
+Policy for an unaudited hackathon project on Gnosis. The payments are in test USDC, a token with no value. The stakes and the jurors' fee are real xDAI.
 
 A user hired an agent to do a set of tasks in one sprint. The payment is held in escrow, and the user disputes it. Each side proposed how much of it the agent should get. Jurors choose one of the two proposals.
 

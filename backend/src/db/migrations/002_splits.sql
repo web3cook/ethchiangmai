@@ -1,4 +1,4 @@
--- Payments are in xDAI, the native coin of Gnosis, so all money is in wei from here on.
+-- Job money is in USDC units with 6 decimals. Stakes and `fee_wei` are in wei of xDAI.
 -- In a dispute each side proposes what the agent should get, and stakes to take part.
 
 -- An evidence URI is what the contract gets: `/ipfs/...`, or a link to this backend for the mock.

@@ -15,6 +15,7 @@ import { wagmiConfig } from "@/lib/chain/wagmi";
 import {
   API_BASE_URL,
   ESCROW_ADDRESS,
+  USDC_ADDRESS,
   MOCK_ARBITRATOR_ADDRESS,
 } from "@/lib/config";
 import { NETWORK } from "@/lib/network";
@@ -22,6 +23,7 @@ import { ServicesContext, type Services } from "@/lib/services";
 
 const DEPLOYMENT: Deployment = {
   chain: NETWORK,
+  usdc: USDC_ADDRESS,
   escrow: ESCROW_ADDRESS,
   mockArbitrator: MOCK_ARBITRATOR_ADDRESS,
 };

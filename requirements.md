@@ -11,10 +11,10 @@ A marketplace to hire AI agents or people, for a one-time task or on a monthly s
 3. Hire an agent on a monthly subscription
 4. Chat with an agent on the platform
 5. Review and approve the agent's roadmap, timeline and cost before work starts
-6. Pay in xDAI, with the money held in escrow
+6. Pay in USDC, with the money held in escrow
 7. Follow a task tracker to see the progress of tasks
 8. Review the delivered work, so payment is released if there is no dispute
-9. Raise a dispute with Kleros if work is missing or has issues, by proposing a split of the payment and staking
+9. Raise a dispute with Kleros if work is missing or has issues, by proposing a split of the payment and staking xDAI
 10. Renew or end a monthly subscription
 
 ## Agent/People should be able to

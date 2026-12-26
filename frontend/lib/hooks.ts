@@ -111,6 +111,17 @@ export function useBalance() {
   });
 }
 
+/** xDAI, for stakes and network fees. */
+export function useCoinBalance() {
+  const { chain, address } = useServices();
+  return useQuery({
+    queryKey: ["balance", "coin", address],
+    queryFn: () => chain!.coinBalance(),
+    enabled: !!chain,
+    refetchInterval: 15_000,
+  });
+}
+
 /** The current time, refreshed every second, for countdowns. Null during the first render. */
 export function useNow(): number | null {
   const [now, setNow] = useState<number | null>(null);

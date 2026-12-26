@@ -8,6 +8,11 @@
         "internalType": "address"
       },
       {
+        "name": "usdc_",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
         "name": "feeRecipient_",
         "type": "address",
         "internalType": "address"
@@ -339,7 +344,7 @@
         "internalType": "uint256"
       }
     ],
-    "stateMutability": "payable"
+    "stateMutability": "nonpayable"
   },
   {
     "type": "function",
@@ -1029,6 +1034,19 @@
   },
   {
     "type": "function",
+    "name": "usdc",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "withdraw",
     "inputs": [
       {
@@ -1043,6 +1061,25 @@
   {
     "type": "function",
     "name": "withdrawable",
+    "inputs": [
+      {
+        "name": "account",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "withdrawableXdai",
     "inputs": [
       {
         "name": "account",
@@ -1579,7 +1616,13 @@
         "internalType": "address"
       },
       {
-        "name": "amount",
+        "name": "usdcAmount",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "xdaiAmount",
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"
@@ -1604,7 +1647,13 @@
         "internalType": "address"
       },
       {
-        "name": "amount",
+        "name": "usdcAmount",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "xdaiAmount",
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"
@@ -1736,6 +1785,17 @@
   },
   {
     "type": "error",
+    "name": "SafeERC20FailedOperation",
+    "inputs": [
+      {
+        "name": "token",
+        "type": "address",
+        "internalType": "address"
+      }
+    ]
+  },
+  {
+    "type": "error",
     "name": "StakeTooLow",
     "inputs": [
       {
@@ -1770,17 +1830,6 @@
     "type": "error",
     "name": "UnknownTask",
     "inputs": []
-  },
-  {
-    "type": "error",
-    "name": "WrongAmount",
-    "inputs": [
-      {
-        "name": "required",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ]
   },
   {
     "type": "error",

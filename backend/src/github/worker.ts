@@ -1,4 +1,4 @@
-import { formatEther } from 'viem'
+import { formatUnits } from 'viem'
 import { lockJob } from '../access.js'
 import { one, pool, rows, tx } from '../db/pool.js'
 import { notify } from '../inbox.js'
@@ -23,7 +23,7 @@ export function issueBody(task: TaskRow): string {
     '**Task**', quote(task.title),
     '**Acceptance criterion**', quote(task.acceptance_criterion),
     `**Due:** ${task.due_date.toISOString()}`,
-    `**Cost:** ${formatEther(BigInt(task.cost))} xDAI`,
+    `**Cost:** ${formatUnits(BigInt(task.cost), 6)} test USDC (no value)`,
     '_Copied from the approved roadmap, which is fixed. Change the status or assignee in the marketplace app, not here._',
   ].join('\n\n')
 }

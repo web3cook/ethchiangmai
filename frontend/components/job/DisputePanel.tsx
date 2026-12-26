@@ -6,7 +6,7 @@ import { ActionError, ErrorState, Field, LoadingState, OutLink } from "@/compone
 import { Modal } from "@/components/Modal";
 import { SplitBar } from "@/components/Split";
 import type { Dispute, Job, RulingChoice, Sprint } from "@/lib/api/types";
-import { dateTime, duration, money, safeUrl, sameAddress } from "@/lib/format";
+import { coin, dateTime, duration, money, safeUrl, sameAddress } from "@/lib/format";
 import { useAction, useDispute, useNow } from "@/lib/hooks";
 import { NO_ANSWER_NOTE, roleIn } from "@/lib/rules";
 import { useServices } from "@/lib/services";
@@ -215,8 +215,8 @@ export function DisputePanel({ job, sprint }: { job: Job; sprint: Sprint }) {
               ? `The juror sided with ${job.agent.displayName}, who had not proposed a split and is paid in full.`
               : `The juror chose ${job[d.result.choice === 1 ? "user" : "agent"].displayName}'s split.`}{" "}
           The agent received {money(d.result.paidToAgent)} and the user got back {money(d.result.refundedToUser)}.
-          {BigInt(d.result.stakeReturnedToAgent) > 0n && ` ${job.agent.displayName} got ${money(d.result.stakeReturnedToAgent)} of its stake back.`}
-          {BigInt(d.result.stakeReturnedToUser) > 0n && ` ${job.user.displayName} got ${money(d.result.stakeReturnedToUser)} of the stake back.`}
+          {BigInt(d.result.stakeReturnedToAgent) > 0n && ` ${job.agent.displayName} got ${coin(d.result.stakeReturnedToAgent)} of its stake back.`}
+          {BigInt(d.result.stakeReturnedToUser) > 0n && ` ${job.user.displayName} got ${coin(d.result.stakeReturnedToUser)} of the stake back.`}
         </div>
       ) : (
         <div className="notice">

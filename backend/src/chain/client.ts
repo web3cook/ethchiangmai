@@ -17,6 +17,7 @@ export interface KlerosState { stage: 'evidence' | 'commit' | 'vote' | 'appeal' 
 
 export interface ChainPort {
   escrow: Address
+  usdc: Address
   disputeCosts(onchainId: bigint): Promise<DisputeCosts>
   isNonceUsed(agent: Address, nonce: bigint): Promise<boolean>
   sprintFacts(onchainId: bigint): Promise<SprintFacts>
@@ -27,6 +28,7 @@ const STAGES = ['evidence', 'commit', 'vote', 'appeal', 'execution'] as const
 
 export class ChainClient implements ChainPort {
   readonly escrow: Address
+  readonly usdc: Address
   readonly keeper: Address | null
   private readonly client
   private readonly wallet
@@ -34,6 +36,7 @@ export class ChainClient implements ChainPort {
 
   constructor(private readonly opts: { rpcUrl: string; chainId: number; deployment: Deployment; keeperKey: Hex | undefined }) {
     this.escrow = opts.deployment.escrow
+    this.usdc = opts.deployment.usdc
     const chain = opts.chainId === gnosis.id
       ? gnosis
       : defineChain({ id: opts.chainId, name: 'Local chain', nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 }, rpcUrls: { default: { http: [opts.rpcUrl] } } })

@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { ActionError } from "@/components/ui";
-import { money } from "@/lib/format";
+import { coin, money } from "@/lib/format";
 import { useAction } from "@/lib/hooks";
 import { useServices } from "@/lib/services";
 
@@ -16,9 +16,11 @@ export function Withdrawable() {
     enabled: !!chain,
   });
   if (!waiting.data) return null;
+  const { token, coin: native } = waiting.data;
+  if (!token && !native) return null;
   return (
     <div className="notice warm">
-      {money(waiting.data)} could not be sent to your wallet and waits for you in the escrow contract.{" "}
+      {[token && money(token), native && coin(native)].filter(Boolean).join(" and ")} could not be sent to your wallet and waits for you in the escrow contract.{" "}
       <button
         className="btn-primary"
         disabled={action.pending}

@@ -1,10 +1,10 @@
 import type { Address, Chain as Network, PublicClient, WalletClient } from "viem";
 import type { Hex, SprintTerms } from "@/lib/api/types";
-import { money, sameAddress } from "@/lib/format";
-import { escrowAbi, mockArbitratorAbi, termsTypes } from "./abi";
+import { coin, money, sameAddress } from "@/lib/format";
+import { escrowAbi, mockArbitratorAbi, termsTypes, usdcAbi } from "./abi";
 import type { Chain, OnStep } from "./chain";
 import { getGasFees } from "./gas";
-import { TOP_UP } from "@/lib/network";
+import { GET_TOKENS, TOKEN_GIFT, TOP_UP } from "@/lib/network";
 
 const toContractTerms = (t: SprintTerms) => ({
   user: t.user as Address,
@@ -26,6 +26,7 @@ function need(address: Address | undefined, setting: string): Address {
 
 export interface Deployment {
   chain: Network;
+  usdc?: Address;
   escrow?: Address;
   mockArbitrator?: Address;
 }
@@ -38,6 +39,7 @@ export function liveChain(
   deployed: Deployment,
 ): Chain {
   const { chain } = deployed;
+  const usdc = () => need(deployed.usdc, "NEXT_PUBLIC_USDC_ADDRESS");
   const escrow = () => need(deployed.escrow, "NEXT_PUBLIC_ESCROW_ADDRESS");
 
   async function ready(on?: OnStep): Promise<WalletClient> {
@@ -52,9 +54,10 @@ export function liveChain(
   async function send(
     on: OnStep,
     simulate: () => Promise<{ request: unknown }>,
+    step: "allowing" | "signing" = "signing",
   ): Promise<void> {
     const wallet = await ready(on);
-    on("signing");
+    on(step);
     const { request } = await simulate();
     const fees = await getGasFees(client);
     const call = { ...(request as Parameters<WalletClient["writeContract"]>[0]), ...fees, account, chain };
@@ -71,14 +74,25 @@ export function liveChain(
   ) =>
     send(on, () => client.simulateContract({ address: escrow(), abi: escrowAbi, functionName, args: [BigInt(sprintId)], account }));
 
-  const balance = () => client.getBalance({ address: account });
+  const balance = () =>
+    client.readContract({ address: usdc(), abi: usdcAbi, functionName: "balanceOf", args: [account] });
+  const allowance = () =>
+    client.readContract({ address: usdc(), abi: usdcAbi, functionName: "allowance", args: [account, escrow()] });
+  const coinBalance = () => client.getBalance({ address: account });
 
-  async function mustHold(total: bigint): Promise<void> {
-    const held = await balance();
-    if (held <= total)
-      throw new Error(
-        `Your wallet has ${money(held)} and this needs ${money(total)} and a small network fee. ${TOP_UP} Nothing was charged.`,
-      );
+  /** Lets the escrow take exactly this payment. Public nodes can lag, so it waits until the permission can be seen. */
+  async function allow(total: bigint, on: OnStep): Promise<void> {
+    if ((await allowance()) >= total) return;
+    await send(
+      on,
+      () => client.simulateContract({ address: usdc(), abi: usdcAbi, functionName: "approve", args: [escrow(), total], account }),
+      "allowing",
+    );
+    for (let i = 0; i < 10; i++) {
+      if ((await allowance()) >= total) return;
+      await new Promise((r) => setTimeout(r, 1_000));
+    }
+    throw new Error(`Your wallet allowed less than ${money(total)}. Try again and allow the full amount. Nothing was charged.`);
   }
 
   const requiredStake = (sprintId: string) =>
@@ -92,7 +106,11 @@ export function liveChain(
     evidenceUri: string,
     stake: bigint,
   ): Promise<void> {
-    await mustHold(stake);
+    const held = await coinBalance();
+    if (held <= stake)
+      throw new Error(
+        `Your wallet has ${coin(held)} and this needs ${coin(stake)} and a small network fee. ${TOP_UP} Nothing was charged.`,
+      );
     await send(on, () =>
       client.simulateContract({
         address: escrow(),
@@ -107,8 +125,17 @@ export function liveChain(
 
   return {
     balance,
-    withdrawable: () =>
-      client.readContract({ address: escrow(), abi: escrowAbi, functionName: "withdrawable", args: [account] }),
+    coinBalance,
+    getTestUsdc: (on) =>
+      send(on, () =>
+        client.simulateContract({ address: usdc(), abi: usdcAbi, functionName: "mint", args: [account, TOKEN_GIFT], account }),
+      ),
+    async withdrawable() {
+      const read = (functionName: "withdrawable" | "withdrawableXdai") =>
+        client.readContract({ address: escrow(), abi: escrowAbi, functionName, args: [account] });
+      const [token, native] = await Promise.all([read("withdrawable"), read("withdrawableXdai")]);
+      return { token, coin: native };
+    },
     withdraw: (on) =>
       send(on, () => client.simulateContract({ address: escrow(), abi: escrowAbi, functionName: "withdraw", args: [account], account })),
 
@@ -135,14 +162,16 @@ export function liveChain(
 
     async fund(funding, on) {
       const total = BigInt(funding.total);
-      await mustHold(total);
+      const held = await balance();
+      if (held < total)
+        throw new Error(`Your wallet has ${money(held)} and this needs ${money(total)}. ${GET_TOKENS} Nothing was charged.`);
+      await allow(total, on);
       await send(on, () =>
         client.simulateContract({
           address: escrow(),
           abi: escrowAbi,
           functionName: "fundSprint",
           args: [toContractTerms(funding.terms), funding.agentSignature as Hex],
-          value: total,
           account,
         }),
       );
