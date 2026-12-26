@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { ActionError, Field } from "@/components/ui";
+import { DateInput } from "@/components/DateInput";
+import { ActionStatus, Field } from "@/components/ui";
 import type { EvidenceType, Job, Roadmap, RoadmapInput } from "@/lib/api/types";
 import { fromLocalInput, money, moneyInput, parseMoney, toLocalInput } from "@/lib/format";
 import { useAction } from "@/lib/hooks";
@@ -129,10 +130,10 @@ export function RoadmapForm({
       </Field>
       <div className="price-grid">
         <Field label="LAST DATE TO PAY" hint="the offer ends then">
-          <input className="input" type="datetime-local" value={fundBy} onChange={(e) => setFundBy(e.target.value)} />
+          <DateInput value={fundBy} onChange={setFundBy} />
         </Field>
         <Field label="DEADLINE FOR ALL WORK">
-          <input className="input" type="datetime-local" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
+          <DateInput value={deadline} onChange={setDeadline} />
         </Field>
       </div>
 
@@ -166,7 +167,7 @@ export function RoadmapForm({
               </select>
             </Field>
             <Field label="DUE">
-              <input className="input" type="datetime-local" value={t.due} onChange={(e) => change(t.key, { due: e.target.value })} />
+              <DateInput value={t.due} onChange={(due) => change(t.key, { due })} />
             </Field>
             <Field label="COST IN TEST USDC" error={!!t.cost && !parseMoney(t.cost) && "Use a number such as 25 or 25.50."}>
               <input className="input" inputMode="decimal" value={t.cost} onChange={(e) => change(t.key, { cost: e.target.value })} />
@@ -206,7 +207,7 @@ export function RoadmapForm({
           then one signature.
         </div>
       )}
-      <ActionError action={action} />
+      <ActionStatus action={action} />
       <div className="button-row">
         <button className="btn-primary lg" type="submit" disabled={action.pending}>
           {action.pending ? action.label : previous ? "sign and send new version" : "sign and send roadmap"}

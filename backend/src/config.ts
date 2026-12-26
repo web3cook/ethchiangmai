@@ -69,6 +69,8 @@ export const config = {
   // Kleros's own gateway. Only used to show links.
   ipfsGateway: (env('IPFS_GATEWAY') ?? 'https://cdn.kleros.link').replace(/\/$/, ''),
   pinataJwt: env('PINATA_JWT'),
+  /** Only for local testing with a stand-in. Unset means the real Pinata. */
+  pinataUploadUrl: env('PINATA_UPLOAD_URL'),
   explorerUrl: (env('EXPLORER_URL') ?? 'https://gnosisscan.io').replace(/\/$/, ''),
   keeperKey: env('KEEPER_PRIVATE_KEY') as Hex | undefined,
   keeperPollMs: int('KEEPER_POLL_MS', 10000),

@@ -38,8 +38,16 @@ export function dateTime(iso: string | null | undefined): string {
   });
 }
 
-export function shortTime(iso: string): string {
-  return new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+/** Leaves the year out only when it is this year, so a date a year away cannot look close. */
+export function shortTime(iso: string, now = new Date()): string {
+  const date = new Date(iso);
+  return date.toLocaleString("en-GB", {
+    day: "numeric",
+    month: "short",
+    ...(date.getFullYear() !== now.getFullYear() && { year: "numeric" }),
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 /** "2d 4h", "3m 20s", "2m" or "0s". */

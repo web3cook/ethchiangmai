@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
 import { JetBrains_Mono, Space_Grotesk } from "next/font/google";
 import type { ReactNode } from "react";
-import Footer from "@/components/Footer";
-import Header from "@/components/Header";
 import Providers from "@/components/Providers";
+import Shell from "@/components/Shell";
 import SimulationBanner from "@/components/SimulationBanner";
 import "./globals.css";
 import "./platform.css";
@@ -23,9 +22,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body>
         <Providers>
           <SimulationBanner />
-          <Header />
-          <main className="main">{children}</main>
-          <Footer />
+          <Shell>{children}</Shell>
         </Providers>
       </body>
     </html>

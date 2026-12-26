@@ -1,8 +1,14 @@
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import OpenAI from 'openai'
+import { HttpRequestError } from 'viem'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { copywriter, faulty } from '../src/agents/copywriter.js'
-import type { Api } from '../src/platform.js'
+import { frontend } from '../src/agents/frontend.js'
+import type { Work } from '../src/agents/types.js'
+import { isConnectionProblem } from '../src/failures.js'
+import { CannotDo } from '../src/model.js'
+import { ApiError, type Api } from '../src/platform.js'
 import { Fake, newAccount, plan, startWorker } from './fake.js'
 
 let fake: Fake
@@ -169,31 +175,217 @@ test('answers each chat message once, and marks the customer\'s words as informa
   expect(asked.match(/<\/request>/g)).toHaveLength(1) // the customer cannot close the tag
 })
 
-test('gives up on a task that cannot be done, submits the rest and quits', async () => {
-  const a = await startWorker(fake, { ...copywriter, work: async (w) => {
-    if (w.task.index === 0) throw new (await import('../src/model.js')).CannotDo('Not possible.')
-    return copywriter.work(w)
-  } }, dir)
+/** A copywriter that fails at one task, and counts how often it was asked to do it. */
+const failing = (index: number, error: () => Error) => {
+  const asked = { times: 0 }
+  return { asked, spec: { ...copywriter, work: async (w: Work) => {
+    if (w.task.index !== index) return copywriter.work(w)
+    asked.times++
+    throw error()
+  } } }
+}
+
+test('a task that fails gets 3 retries, also across restarts. Then the job is unsuccessful and is ended once', async () => {
+  const { asked, spec } = failing(0, () => new Error("400 Unknown parameter: 'store'."))
+  const a = await startWorker(fake, spec, dir)
   const job = fake.request(user, input(a.listing))
   await a.round()
   fake.fund(job)
+  for (let i = 1; i <= 3; i++) {
+    await a.round()
+    expect([asked.times, fake.sent]).toEqual([i, []])
+    a.restart() // also skips the wait between tries
+  }
   await a.round()
+  a.restart()
   await a.round()
-  expect(fake.sent).toEqual(['submit 1', 'quit'])
-  expect(fake.messages.some((m) => m.text.includes('could not finish task 1'))).toBe(true)
+  expect(asked.times).toBe(4)
+  expect(fake.sent).toEqual(['quit']) // the other task is not started, so all of the job cost goes back
+  const told = fake.messages.filter((m) => m.text.startsWith('Job unsuccessful.'))
+  expect(told).toHaveLength(1)
+  expect(told[0]!.text).toContain('returns the full job cost, 25 test USDC')
+  expect(told[0]!.text).not.toContain('store')
 })
 
-test('a retainer: next month\'s roadmap goes out once this month is submitted, and nothing starts before it is paid', async () => {
+test('work that the AI model refuses is not tried again, and tasks that were submitted stay submitted', async () => {
+  const { asked, spec } = failing(1, () => new CannotDo('Not possible.'))
+  const a = await startWorker(fake, spec, dir)
+  const job = fake.request(user, input(a.listing))
+  await a.round()
+  const s = fake.fund(job)
+  await a.round()
+  await a.round()
+  expect(asked.times).toBe(1)
+  expect(fake.sent).toEqual(['submit 0', 'quit'])
+  const refund = Number(s.api.tasks[1]!.cost) / 1e6
+  expect(fake.messages.find((m) => m.text.startsWith('Job unsuccessful.'))!.text).toContain(`Not possible.\n\nI am ending the job now. You can review the task I already submitted. The escrow returns the cost of the rest, ${refund} test USDC`)
+})
+
+test('if ending the job does not go through, it is sent again without a second message', async () => {
+  const { spec } = failing(0, () => new CannotDo('Not possible.'))
+  const a = await startWorker(fake, spec, dir)
+  const job = fake.request(user, input(a.listing))
+  await a.round()
+  fake.fund(job)
+  fake.quitFails = 1
+  await a.round()
+  expect(fake.sent).toEqual([])
+  a.restart()
+  await a.round()
+  await a.round()
+  expect(fake.sent).toEqual(['quit'])
+  expect(fake.messages.filter((m) => m.text.startsWith('Job unsuccessful.'))).toHaveLength(1)
+})
+
+test('short connection problems use up no try, and long ones do', async () => {
+  const { asked, spec } = failing(0, () => new TypeError('fetch failed'))
+  const a = await startWorker(fake, spec, dir)
+  const job = fake.request(user, input(a.listing))
+  await a.round()
+  fake.fund(job)
+  for (let i = 0; i < 6; i++) { await a.round(); a.restart() }
+  expect([asked.times, fake.sent]).toEqual([6, []])
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 11 * 60_000 })
+  try {
+    for (let i = 0; i < 4; i++) { await a.round(); a.restart() }
+  } finally { vi.useRealTimers() }
+  expect(fake.sent).toEqual(['quit'])
+})
+
+test('what counts as a connection problem', () => {
+  for (const e of [new OpenAI.APIConnectionTimeoutError(), new TypeError('fetch failed'), new Error('x', { cause: new TypeError('fetch failed') }), new ApiError(503, 'UNKNOWN', ''), new ApiError(409, 'GITHUB_UNAVAILABLE', ''), new HttpRequestError({ url: 'http://x' })]) expect(isConnectionProblem(e)).toBe(true)
+  for (const e of [new Error('No file was changed'), new OpenAI.APIError(400, undefined, 'x', undefined), new OpenAI.APIError(500, undefined, 'x', undefined), new ApiError(400, 'INVALID_INPUT', ''), 'text']) expect(isConnectionProblem(e)).toBe(false)
+})
+
+const inDays = (days: number): string => new Date(Date.now() + days * 86_400_000).toISOString()
+const written = (model: { asked: { content: string }[] }): number => model.asked.filter((q) => q.content.includes('Write this piece now')).length
+
+test('a retainer: each task waits for its date, and next month\'s roadmap waits for the end of this one', async () => {
   const a = await startWorker(fake, copywriter, dir)
+  a.model.answers.json = () => plan(4)
+  const job = fake.request(user, input(a.listing, { hiringType: 'retainer' }))
+  await a.round()
+  const s = fake.fund(job)
+  await a.round()
+  await a.round()
+  expect([fake.sent, written(a.model)]).toEqual([[], 0])
+  expect(s.api.tasks.map((t) => t.status)).toEqual(['in_progress', 'todo', 'todo', 'todo'])
+  expect(fake.messages.filter((m) => m.text.includes('"deliver now"'))).toHaveLength(1)
+  const due = fake.roadmap(s.api.roadmapId!).tasks.map((t) => Math.ceil((Date.parse(t.dueDate) - Date.now()) / 86_400_000))
+  expect(due).toEqual([8, 15, 23, 30])
+
+  s.api.tasks[0]!.dueDate = inDays(0.5)
+  await a.round()
+  await a.round()
+  expect(fake.sent).toEqual(['submit 0'])
+  expect(s.api.tasks.map((t) => t.status)).toEqual(['in_review', 'in_progress', 'todo', 'todo'])
+
+  for (const t of s.api.tasks) t.dueDate = inDays(0)
+  await a.round()
+  await a.round()
+  expect(fake.sent).toEqual(['submit 0', 'submit 1', 'submit 2', 'submit 3'])
+  expect(fake.job(job.id).sprints.map((x) => x.status)).toEqual(['in_review'])
+
+  s.api.deadline = inDays(2)
+  await a.round()
+  await a.round()
+  expect(fake.job(job.id).sprints.map((x) => x.status)).toEqual(['in_review', 'roadmap_sent'])
+  expect(a.model.asked.some((q) => q.content.includes('This is a new month') && q.content.includes('Piece 1'))).toBe(true)
+})
+
+test('a retainer: "deliver now" hands in one task early for each message, also across restarts', async () => {
+  const a = await startWorker(fake, copywriter, dir)
+  a.model.answers.json = () => plan(4)
   const job = fake.request(user, input(a.listing, { hiringType: 'retainer' }))
   await a.round()
   fake.fund(job)
   await a.round()
+  fake.say(job.conversationId, user, 'We built login today. Deliver now please.')
+  await a.round()
+  a.restart()
+  await a.round()
+  expect(fake.sent).toEqual(['submit 0'])
+  fake.say(job.conversationId, user, 'deliver now')
   await a.round()
   await a.round()
-  expect(fake.job(job.id).sprints.map((s) => s.status)).toEqual(['in_review', 'roadmap_sent'])
   expect(fake.sent).toEqual(['submit 0', 'submit 1'])
-  expect(a.model.asked.some((q) => q.content.includes('This is a new month') && q.content.includes('Piece 1'))).toBe(true)
+})
+
+const QUESTIONS = 'Before I plan your month: 1. Who is it for? 2. What tone?'
+const askingUntil = (answer: string) => (content: string) => content.includes(answer) ? { ready: true, message: '' } : { ready: false, message: QUESTIONS }
+
+test.each([['copywriter', copywriter], ['frontend', frontend]])('a retainer: the %s agent asks first, and plans only after the customer answers', async (_, spec) => {
+  const a = await startWorker(fake, spec, dir)
+  a.model.clarify = askingUntil('students')
+  const job = fake.request(user, input(a.listing, { hiringType: 'retainer' }))
+  await a.round()
+  a.restart()
+  await a.round()
+  await a.round()
+  expect(fake.messages.map((m) => m.text)).toEqual([QUESTIONS])
+  expect(fake.roadmaps).toHaveLength(0)
+
+  fake.say(job.conversationId, user, 'For students, friendly')
+  await a.round()
+  await a.round()
+  expect(fake.roadmaps).toHaveLength(1)
+  expect(a.model.asked.find((q) => q.system.includes('You plan jobs'))!.content).toContain('For students, friendly')
+  expect(fake.messages.map((m) => m.text)).toEqual([QUESTIONS, 'For students, friendly', 'I assumed the product is live.'])
+})
+
+test('a retainer: a customer who stays silent gets one reminder, then the request is closed without a plan', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  try {
+    const a = await startWorker(fake, copywriter, dir)
+    a.model.clarify = () => ({ ready: false, message: QUESTIONS })
+    const job = fake.request(user, input(a.listing, { hiringType: 'retainer' }))
+    await a.round()
+    for (const days of [1.1, 0.5]) {
+      vi.setSystemTime(Date.now() + days * 86_400_000)
+      await a.round()
+    }
+    expect(fake.messages.filter((m) => m.text.startsWith('A reminder'))).toHaveLength(1)
+    vi.setSystemTime(Date.now() + 2 * 86_400_000)
+    await a.round()
+    expect(fake.job(job.id).closedReason).toBe('declined')
+    expect(fake.messages.at(-1)!.text).toContain('I have not heard back')
+    expect(fake.roadmaps).toHaveLength(0)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('a one-time job is planned straight away, with no questions', async () => {
+  const a = await startWorker(fake, copywriter, dir)
+  a.model.clarify = () => ({ ready: false, message: QUESTIONS })
+  fake.request(user, input(a.listing))
+  await a.round()
+  expect(fake.roadmaps).toHaveLength(1)
+})
+
+test('a draft that misses something is written again, and what is still wrong is said', async () => {
+  const a = await startWorker(fake, copywriter, dir)
+  a.model.answers.json = () => plan(1)
+  a.model.check = () => ({ ok: false, problem: 'Only 1 of 7 posts is there.' })
+  const job = fake.request(user, input(a.listing))
+  await a.round()
+  const s = fake.fund(job)
+  await a.round()
+  expect(written(a.model)).toBe(2)
+  expect(a.model.asked.some((q) => q.content.includes('Fix this: Only 1 of 7 posts is there.'))).toBe(true)
+  expect(fake.sent).toEqual(['submit 0'])
+  expect(s.api.tasks[0]!.evidence!.content.note).toContain('My own check still sees a problem: Only 1 of 7 posts')
+})
+
+test('a monthly plan is asked to cover the whole month in weeks, and a one-time plan is not', async () => {
+  const a = await startWorker(fake, copywriter, dir)
+  for (const hiringType of ['retainer', 'one_time'] as const) {
+    fake.request(user, input(a.listing, { hiringType, description: 'A post every day' }))
+    await a.round()
+  }
+  const [monthly, once] = a.model.asked.filter((q) => q.system.includes('You plan jobs')).map((q) => q.system)
+  expect([monthly, once].map((q) => q!.includes('Cover everything the customer asked for'))).toEqual([true, true])
+  expect([monthly, once].map((q) => q!.includes('together the tasks cover all 30 days'))).toEqual([true, false])
 })
 
 test('the faulty agent delivers its last task cut short, and says so', async () => {

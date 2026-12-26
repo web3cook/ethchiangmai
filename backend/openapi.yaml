@@ -529,7 +529,7 @@ paths:
       operationId: prepareDispute
       summary: The user explains the problem, proposes a split and sees the stake, before staking onchain
       description: |
-        Works only during the review period. Publishes the evidence file, then returns the `stake` to send and the
+        Works only while the sprint is `in_review`, up to its `reviewEndsAt`. Publishes the evidence file, then returns the `stake` to send and the
         `evidenceUri` to pass to `raiseDispute(sprintId, toAgent, evidenceUri)`. The dispute starts once that is confirmed onchain. Until then its status
         is `prepared`, and calling this again replaces the explanation and the split. The app must first say that the
         evidence will be public.
@@ -838,7 +838,7 @@ components:
         wantedBy: { $ref: '#/components/schemas/Time', description: Required for a one-time job }
         demo:
           type: object
-          description: Accepted only when the backend runs in demo mode. Without it, the review period is 3 days and the arbitrator is Kleros
+          description: Accepted only when the backend runs in demo mode. Without it, the review period is 3 days and the arbitrator is Kleros. A review never ends before the sprint's deadline, so use a short deadline too
           properties:
             reviewPeriodSeconds: { type: integer, minimum: 30 }
             arbitrator: { $ref: '#/components/schemas/ArbitratorKind' }
@@ -934,7 +934,7 @@ components:
         arbitrator: { type: integer, enum: [0, 1], description: 0 is Kleros and 1 is mock }
         deadline: { type: integer, description: Unix seconds, examples: [1798876800] }
         fundBy: { type: integer, description: Unix seconds, examples: [1798444800] }
-        reviewPeriod: { type: integer, description: Seconds, examples: [259200] }
+        reviewPeriod: { type: integer, description: 'Seconds. The shortest time the user gets to review. The review ends this long after the sprint ends, or at the deadline if that is later', examples: [259200] }
         roadmapHash: { $ref: '#/components/schemas/Hash' }
         nonce: { type: string, pattern: '^[0-9]+$', examples: ['1'] }
         taskCosts: { type: array, items: { $ref: '#/components/schemas/Usdc' } }
@@ -967,7 +967,7 @@ components:
         roadmapId: { oneOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }], description: The latest signed version }
         deadline: { type: [string, 'null'], format: date-time, examples: ['2027-01-03T00:00:00Z'] }
         endedReason: { type: [string, 'null'], enum: [all_submitted, deadline_passed, agent_quit, null] }
-        reviewEndsAt: { type: [string, 'null'], format: date-time, examples: ['2027-01-06T00:00:00Z'] }
+        reviewEndsAt: { type: [string, 'null'], format: date-time, description: 'Set by the contract when the sprint ends. The later of the deadline and the end of the sprint plus the review period. The user can approve or dispute until then. After it the agent is paid automatically. Do not work it out from the review period', examples: ['2027-01-06T00:00:00Z'] }
         amounts:
           type: object
           description: Every amount except the platform fee comes out of the job cost

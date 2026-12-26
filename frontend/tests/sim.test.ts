@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { paidAutomatically } from "@/lib/rules";
 import { usd, world } from "./helpers";
 
 describe("one-time job", () => {
@@ -24,13 +25,30 @@ describe("one-time job", () => {
     expect(await w.userChain.balance()).toBe(before[0] - BigInt(usd(151)));
   });
 
-  it("pays by itself when the review period ends", async () => {
+  it("pays by itself when the review period ends, and never before the deadline", async () => {
     const w = world();
     const job = await w.request();
-    await w.fund((await w.offer(job.id, 40)).id);
+    const roadmap = await w.offer(job.id, 40);
+    await w.fund(roadmap.id);
     await w.submit(job.sprints[0].id, 0);
     w.forward(121_000);
-    expect((await w.user.getSprint(job.sprints[0].id)).status).toBe("paid");
+    const early = await w.user.getSprint(job.sprints[0].id);
+    expect(early).toMatchObject({ status: "in_review", reviewEndsAt: roadmap.deadline });
+    w.forward(Date.parse(roadmap.deadline) - w.now() + 1_000);
+    const paid = await w.user.getSprint(job.sprints[0].id);
+    expect(paid.status).toBe("paid");
+    expect(paidAutomatically(paid)).toBe(true);
+  });
+
+  it("gives the full review period when the work ends close to the deadline", async () => {
+    const w = world();
+    const job = await w.request();
+    const roadmap = await w.offer(job.id, 40);
+    await w.fund(roadmap.id);
+    w.forward(Date.parse(roadmap.deadline) - w.now() - 60_000);
+    const from = w.now();
+    await w.submit(job.sprints[0].id, 0);
+    expect(Date.parse((await w.user.getSprint(job.sprints[0].id)).reviewEndsAt!)).toBeGreaterThanOrEqual(from + 120_000);
   });
 
   it("refunds unsubmitted tasks at the deadline and counts the review from the deadline", async () => {

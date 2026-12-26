@@ -191,6 +191,16 @@ test.concurrent('the keeper ends a late sprint and releases the payment after th
   expect(await usdcOf(r.agent)).toBe(7000000n)
 }, 150_000)
 
+test.concurrent('finishing early does not bring the automatic payment forward', async () => {
+  const r = await fundReal(['5000000'], { deadline: inFuture(75), fundBy: inFuture(60), tasks: [{ title: 'T', acceptanceCriterion: 'C', evidenceType: 'link', dueDate: inFuture(70), cost: '5000000' }] }, 30)
+  await submitReal(r, 0)
+  const s = await until(r.sprint, (x) => x.status === 'in_review')
+  expect(s).toMatchObject({ endedReason: 'all_submitted', reviewEndsAt: s.deadline })
+  const paid = await until(r.sprint, (x) => x.status === 'paid', 110)
+  expect(Date.parse(paid.transactions.find((t) => t.type === 'released')!.at)).toBeGreaterThan(Date.parse(s.deadline!))
+  expect(await usdcOf(r.agent)).toBe(5000000n)
+}, 150_000)
+
 test.concurrent('terms cancelled onchain can no longer be approved', async () => {
   const { user, agent, job } = await hire()
   await giveMoney(agent.address)

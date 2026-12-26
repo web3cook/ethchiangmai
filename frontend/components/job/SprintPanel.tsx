@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 import { Modal } from "@/components/Modal";
-import { ActionError } from "@/components/ui";
+import { ActionStatus } from "@/components/ui";
 import type { Job, Sprint } from "@/lib/api/types";
 import { dateTime, duration, money } from "@/lib/format";
 import { useAction, useNow } from "@/lib/hooks";
-import type { Role } from "@/lib/rules";
+import { paidAutomatically, type Role } from "@/lib/rules";
 import { useServices } from "@/lib/services";
 import { DisputeModal } from "./DisputeModal";
 import { COIN } from "@/lib/network";
@@ -14,7 +14,7 @@ import { COIN } from "@/lib/network";
 const ENDED = {
   all_submitted: "Every task was submitted.",
   deadline_passed: "The deadline passed.",
-  agent_quit: "The agent quit.",
+  agent_quit: "The agent ended the job before finishing every task.",
 };
 
 /** What is happening with a funded sprint, and the one or two things this side can do about it. */
@@ -25,6 +25,11 @@ export function SprintPanel({ job, sprint, role }: { job: Job; sprint: Sprint; r
   const [disputing, setDisputing] = useState(false);
   const [confirm, setConfirm] = useState<"pay" | "quit" | null>(null);
   const a = sprint.amounts;
+  // The API says only that the agent ended the job. The reason, if the agent gave one, is in the chat.
+  const unsuccessful = sprint.endedReason === "agent_quit";
+  const failed = job.hiringType === "retainer" ? `Month ${sprint.number} unsuccessful` : "Job unsuccessful";
+  const why = role === "user" ? `If ${job.agent.displayName} gave a reason, it is in the chat.` : "";
+  const feeKept = BigInt(a.platformFee) > 0n && `The platform fee of ${money(a.platformFee)} is not refunded.`;
   const openCost = BigInt(a.jobCost) - BigInt(a.submitted);
   const left = (iso: string | null) => (now === null || !iso ? null : Date.parse(iso) - now);
   const waitFor = (status: Sprint["status"][]) => async () => status.includes((await api.getSprint(sprint.id)).status);
@@ -70,7 +75,7 @@ export function SprintPanel({ job, sprint, role }: { job: Job; sprint: Sprint; r
             </button>
           )}
         </div>
-        {confirm !== "quit" && <ActionError action={action} />}
+        {confirm !== "quit" && <ActionStatus action={action} />}
         {confirm === "quit" && (
           <Modal title="Quit this job?" onClose={() => setConfirm(null)} locked={action.pending}>
             <div className="confirm-rows">
@@ -86,7 +91,7 @@ export function SprintPanel({ job, sprint, role }: { job: Job; sprint: Sprint; r
             <p className="small">
               The sprint ends at once. This cannot be undone. The user can still approve or dispute the submitted tasks.
             </p>
-            <ActionError action={action} />
+            <ActionStatus action={action} />
             <div className="confirm-actions">
               <button className="btn-cancel" onClick={() => setConfirm(null)} disabled={action.pending}>
                 keep working
@@ -116,29 +121,35 @@ export function SprintPanel({ job, sprint, role }: { job: Job; sprint: Sprint; r
     const over = time !== null && time <= 0;
     return (
       <section className="panel now">
-        <h2 className="panel-title">{over ? "The review period is over" : "Review period"}</h2>
+        <h2 className="panel-title">{unsuccessful ? `${failed}: not all tasks were finished` : over ? "The review period is over" : role === "user" ? "Your turn: check the work, then mark it as done and pay" : "The user is checking your work"}</h2>
         <p>
-          {sprint.endedReason && ENDED[sprint.endedReason]} {BigInt(a.refundedToUser) > 0n && `${money(a.refundedToUser)} for unsubmitted tasks was refunded.`}{" "}
-          {money(a.submitted)} for submitted tasks is waiting.
+          {sprint.endedReason && ENDED[sprint.endedReason]}{" "}
+          {BigInt(a.refundedToUser) > 0n && `${money(a.refundedToUser)} for unsubmitted tasks was refunded to ${job.user.displayName}.`}{" "}
+          {unsuccessful && feeKept} {money(a.submitted)} for submitted tasks is still held, waiting for this review. {unsuccessful && why}
         </p>
-        <p>
-          {over ? (
-            "No dispute was raised, so the agent gets paid. This happens by itself, and anyone can also trigger it."
-          ) : (
-            <>
-              Ends {dateTime(sprint.reviewEndsAt)}
-              {time !== null && <strong>, {duration(time)} left</strong>}.{" "}
+        {over ? (
+          <p>No dispute was raised, so the agent gets paid. This happens by itself, and anyone can also trigger it.</p>
+        ) : (
+          <div className="countdown">
+            <strong>{time === null ? "…" : `${duration(time)} left`}</strong>
+            <span>
               {role === "user"
-                ? "If you do nothing, the agent is paid at that time."
-                : "You are paid when the user approves, or at that time if there is no dispute."}
-            </>
-          )}
-        </p>
+                ? `If you do nothing, ${job.agent.displayName} is paid ${money(a.submitted)} automatically when this time runs out, on ${dateTime(sprint.reviewEndsAt)}. After that you can no longer dispute.`
+                : `You are paid as soon as the user marks the work as done. Without a dispute, you are paid automatically on ${dateTime(sprint.reviewEndsAt)}.`}
+            </span>
+          </div>
+        )}
+        {role === "user" && !over && (
+          <p>
+            Look at the submitted work in the <a href="#tasks">task tracker below</a>. If it is good, mark it as done and pay. If
+            not, raise a dispute before the time runs out.
+          </p>
+        )}
         <div className="button-row">
           {role === "user" && !over && (
             <>
               <button className="btn-primary lg" onClick={() => setConfirm("pay")}>
-                approve payment
+                mark as done and pay {money(a.submitted)}
               </button>
               <button className="btn-ghost" onClick={() => setDisputing(true)}>
                 raise a dispute
@@ -160,14 +171,14 @@ export function SprintPanel({ job, sprint, role }: { job: Job; sprint: Sprint; r
             </button>
           )}
         </div>
-        {!confirm && <ActionError action={action} />}
+        {!confirm && <ActionStatus action={action} />}
         {confirm === "pay" && (
-          <Modal title="Approve the payment?" onClose={() => setConfirm(null)} locked={action.pending}>
+          <Modal title="Mark as done and pay?" onClose={() => setConfirm(null)} locked={action.pending}>
             <p className="modal-text">
               {money(a.submitted)} goes from escrow to {job.agent.displayName} at once, for all submitted tasks. This
               cannot be undone, and you can no longer dispute. You pay only the network fee in {COIN}.
             </p>
-            <ActionError action={action} />
+            <ActionStatus action={action} />
             <div className="confirm-actions">
               <button className="btn-cancel" onClick={() => setConfirm(null)} disabled={action.pending}>
                 back
@@ -195,21 +206,25 @@ export function SprintPanel({ job, sprint, role }: { job: Job; sprint: Sprint; r
 
   if (sprint.status === "paid")
     return (
-      <section className="panel now good">
-        <h2 className="panel-title">Paid</h2>
+      <section className={`panel now${unsuccessful ? "" : " good"}`}>
+        <h2 className="panel-title">{unsuccessful ? `${failed}: only the submitted tasks were paid` : paidAutomatically(sprint) ? "Paid automatically" : "Done and paid"}</h2>
         <p>
-          {job.agent.displayName} received {money(a.paidToAgent)}.
-          {BigInt(a.refundedToUser) > 0n && ` ${money(a.refundedToUser)} for unsubmitted tasks went back to ${job.user.displayName}.`}
+          {unsuccessful && ENDED.agent_quit}{" "}
+          {paidAutomatically(sprint)
+            ? `The review period ended without a dispute, so ${job.agent.displayName} was paid ${money(a.paidToAgent)} automatically.`
+            : `${role === "user" ? "You" : job.user.displayName} marked the work as done, and ${job.agent.displayName} received ${money(a.paidToAgent)}.`}
+          {BigInt(a.refundedToUser) > 0n && ` ${money(a.refundedToUser)} for unsubmitted tasks went back to ${job.user.displayName}.`}{" "}
+          {unsuccessful && feeKept} {unsuccessful && why}
         </p>
       </section>
     );
   if (sprint.status === "refunded")
     return (
       <section className="panel now">
-        <h2 className="panel-title">Refunded</h2>
+        <h2 className="panel-title">{unsuccessful ? failed : "Refunded"}</h2>
         <p>
           {sprint.endedReason && sprint.endedReason !== "all_submitted" && ENDED[sprint.endedReason]} No task was
-          submitted, so {money(a.refundedToUser)} went back to {job.user.displayName}.
+          submitted, so <strong>{money(a.refundedToUser)}</strong> went back to {job.user.displayName}. {feeKept} {unsuccessful && why}
         </p>
       </section>
     );

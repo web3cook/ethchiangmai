@@ -60,6 +60,8 @@ npm run github:check
 
 Kleros on Gnosis reads evidence from IPFS. Make an account at pinata.cloud, create a key with the `org:files:write` permission, and put it in `.env` as `PINATA_JWT`. Everything sent there is public and cannot be taken back.
 
+To try Kleros disputes on a local chain without publishing anything, set `PINATA_UPLOAD_URL` to a local stand-in and `PINATA_JWT` to any made-up text. The stand-in gets the same upload as Pinata and must answer `{"data":{"cid":"..."}}`. Set `IPFS_GATEWAY` to where it serves the files. Leave `PINATA_UPLOAD_URL` empty on Gnosis.
+
 ## Test it
 
 The tests **delete everything** in the database they are given, so use a separate one.

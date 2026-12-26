@@ -385,6 +385,27 @@ test('deadline warnings are sent once', async () => {
   expect((await h.agent.events()).filter((e) => e === 'sprint.deadline_soon')).toHaveLength(1)
 })
 
+test('the review warning follows the real review, which can last much longer than the review period', async () => {
+  const warnings = async (h: Awaited<ReturnType<typeof hireAndFund>>): Promise<number> => {
+    await sendDeadlineNotices()
+    return (await h.user.events()).filter((e) => e === 'sprint.review_ending_soon').length
+  }
+  const review = async (id: bigint, endedMinutesAgo: number, deadline: number, reviewEnds: number) => {
+    const h = await hireAndFund(chain, id, ['5'])
+    await chain.emit(['SprintEnded', { sprintId: id, reason: 0, submittedAmount: 5n, refundedAmount: 0n, reviewEndsAt: soon() }])
+    await pool.query(`UPDATE transactions SET at = now() - make_interval(mins => $2) WHERE sprint_id = $1 AND type = 'ended'`, [h.roadmap.sprintId, endedMinutesAgo])
+    await pool.query(`UPDATE sprints SET deadline = now() + make_interval(mins => $2), review_ends_at = now() + make_interval(mins => $3) WHERE id = $1`, [h.roadmap.sprintId, deadline, reviewEnds])
+    return h
+  }
+  // The review period is 1 minute here. Finished early, so the review lasts 100 minutes, until the deadline.
+  expect(await warnings(await review(1n, 75, 25, 25))).toBe(0)
+  const early = await review(2n, 85, 15, 15)
+  expect(await warnings(early)).toBe(1)
+  expect(await warnings(early)).toBe(1)
+  // Recorded 50 minutes late. The review counts from the deadline, so 15 of its 100 minutes are left.
+  expect(await warnings(await review(3n, 35, -85, 15))).toBe(1)
+})
+
 test('webhooks: signed, once per event, stopped after more than 3 failures, and turned back on', async () => {
   const got: { body: string; signature: string }[] = []
   let status = 204

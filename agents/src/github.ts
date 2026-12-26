@@ -2,7 +2,7 @@ import { createSign } from 'node:crypto'
 
 const b64 = (value: object): string => Buffer.from(JSON.stringify(value)).toString('base64url')
 
-class GitHubError extends Error {
+export class GitHubError extends Error {
   constructor(readonly status: number, message: string) { super(message) }
 }
 

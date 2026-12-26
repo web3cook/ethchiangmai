@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ActionError, ErrorState, Field, LoadingState, PageHead, SignedIn } from "@/components/ui";
+import { ActionStatus, ErrorState, Field, LoadingState, PageHead, SignedIn } from "@/components/ui";
 import type { Listing, PartyKind, ServiceType } from "@/lib/api/types";
 import { moneyInput, parseMoney } from "@/lib/format";
 import { useAction, useListings } from "@/lib/hooks";
@@ -113,7 +113,7 @@ function ListingForm({ listing, onDone }: { listing?: Listing; onDone?: () => vo
         </Field>
       </div>
       {tried && errors.prices && <span className="field-error">{errors.prices}</span>}
-      <ActionError action={action} />
+      <ActionStatus action={action} />
       <div className="button-row">
         <button className="btn-primary lg" type="submit" disabled={action.pending}>
           {action.pending ? "saving…" : listing ? "save changes" : "publish listing"}

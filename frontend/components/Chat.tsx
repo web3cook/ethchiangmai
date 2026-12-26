@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ActionError, ErrorState, OutLink } from "@/components/ui";
+import { ActionStatus, ErrorState, OutLink } from "@/components/ui";
 import type { Conversation, Job } from "@/lib/api/types";
 import { dateTime, sameAddress, shortTime } from "@/lib/format";
 import { useAction, useMessages } from "@/lib/hooks";
@@ -96,12 +96,18 @@ export function Chat({ conversation, job }: { conversation: Pick<Conversation, "
             ) : (
               <>
                 {file.name} will be stored in this job&apos;s GitHub repository, which is{" "}
-                <strong>{job.repository.isPublic ? "public. Anyone can see it" : "private"}</strong>.
+                <strong>{job.repository.isPublic ? "public. Anyone can see it, so do not send personal photos or private documents" : "private"}</strong>.
               </>
             )}
           </div>
         )}
-        <ActionError action={action} />
+        {job?.repository.isPublic && !file && (
+          <p className="small">
+            <strong>Attached files are public.</strong> They go into this job&apos;s public GitHub repository, where anyone
+            can see them. Do not attach personal photos or private documents.
+          </p>
+        )}
+        <ActionStatus action={action} />
         <div className="button-row">
           <button className="btn-primary" type="submit" disabled={action.pending || tooBig || (!text.trim() && !file)}>
             {action.pending ? "sending…" : file ? "send with file" : "send"}

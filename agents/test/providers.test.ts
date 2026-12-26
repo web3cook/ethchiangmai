@@ -117,7 +117,11 @@ test('drawing uses the OpenAI key with either provider', async () => {
   const draw = openAiDraw()
   expect((await draw(Buffer.from('jpg'), 'A cat')).toString()).toBe('png')
   expect(asked[0]).toMatchObject({ path: '/v1/images/edits', key: 'Bearer openai-key' })
-  for (const part of ['gpt-image-2.6-sunburst', 'transparent', 'A cat', 'photo.jpg']) expect(asked[0]!.raw).toContain(part)
+  // JSON, because OpenAI refuses `store` in a form. Without `store: false` it keeps the customer's photo.
+  expect(asked[0]!.body).toEqual({
+    model: 'gpt-image-2.6-sunburst', prompt: 'A cat', images: [{ image_url: `data:image/jpeg;base64,${Buffer.from('jpg').toString('base64')}` }],
+    background: 'transparent', output_format: 'png', size: '1024x1024', quality: 'medium', store: false,
+  })
   script = ['refuse']
   await expect(draw(Buffer.from('jpg'), 'x')).rejects.toThrow(CannotDo)
 })

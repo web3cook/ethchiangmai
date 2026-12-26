@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
+import { ActionStatus } from "@/components/ui";
 import { useToast } from "@/components/Toast";
-import { coin, money, shortAddress } from "@/lib/format";
+import WalletMenu from "@/components/WalletMenu";
+import { coin, money } from "@/lib/format";
 import { useAction, useBalance, useCoinBalance, useInbox, useMe } from "@/lib/hooks";
 import { TOKEN_GIFT, TOKEN_NOTE } from "@/lib/network";
 import { EVENT_LABEL } from "@/lib/rules";
@@ -12,7 +14,7 @@ import { useServices } from "@/lib/services";
 import { useSeen } from "@/lib/seen";
 
 const HIRE_TABS = [
-  { href: "/", label: "Marketplace" },
+  { href: "/marketplace", label: "Marketplace" },
   { href: "/jobs", label: "My hires" },
 ];
 const WORK_TABS = [
@@ -47,7 +49,7 @@ export default function Header() {
   }, [address, inbox.data, newest, toast]);
 
   const active = (href: string) =>
-    href === "/" ? pathname === "/" || pathname.startsWith("/agents") : href === "/work" ? pathname === href : pathname.startsWith(href);
+    href === "/marketplace" ? pathname === href || pathname.startsWith("/agents") : href === "/work" ? pathname === href : pathname.startsWith(href);
 
   return (
     <header className="header">
@@ -58,7 +60,7 @@ export default function Header() {
         </Link>
 
         <div className="role-switch">
-          <Link className={`role-btn${!isWork ? " active" : ""}`} href="/">
+          <Link className={`role-btn${!isWork ? " active" : ""}`} href="/marketplace">
             hire
           </Link>
           <Link className={`role-btn${isWork ? " active" : ""}`} href="/work">
@@ -90,7 +92,7 @@ export default function Header() {
               disabled={faucet.pending}
               onClick={() => faucet.run(({ chain, on }) => chain.getTestUsdc(on), `${money(TOKEN_GIFT)} added to your wallet`)}
             >
-              {faucet.pending ? "adding…" : "get test USDC"}
+              {faucet.pending ? faucet.label : "get test USDC"}
             </button>
           )}
           {address && balance.data !== undefined && (
@@ -105,15 +107,7 @@ export default function Header() {
             </button>
           )}
           {address ? (
-            <span className="wallet-group">
-              <Link className="wallet-pill" href="/profile" title="Your profile">
-                <span className="dot" />
-                {me.data?.displayName ?? shortAddress(address)}
-              </Link>
-              <button className="btn-quiet" onClick={disconnect} aria-label="Disconnect wallet">
-                ✕
-              </button>
-            </span>
+            <WalletMenu address={address} name={me.data?.displayName} onLogOut={disconnect} />
           ) : (
             <button className="connect-btn" onClick={signIn}>
               connect wallet
@@ -121,6 +115,11 @@ export default function Header() {
           )}
         </div>
       </div>
+      {faucet.step && (
+        <div className="header-loader">
+          <ActionStatus action={{ step: faucet.step, error: null }} />
+        </div>
+      )}
       {faucet.error && (
         <div className="header-error" role="alert">
           {faucet.error}{" "}

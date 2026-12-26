@@ -1,6 +1,7 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { SLOW_AFTER, SLOW_TEXT, STEPS, type TxStep } from "@/lib/chain/chain";
 import type { Action } from "@/lib/hooks";
 import { isSimulatedUrl, monogram, safeUrl } from "@/lib/format";
 import type { PartyKind, SprintStatus } from "@/lib/api/types";
@@ -65,12 +66,50 @@ export function Field({
   );
 }
 
-export function ActionError({ action }: { action: Pick<Action, "error"> }) {
-  return action.error ? (
-    <div className="notice bad" role="alert">
-      {action.error}
-    </div>
-  ) : null;
+/** Says what a running action is waiting for. Mounted again for each step, so the long-wait note starts fresh. */
+function StepLoader({ step }: { step: TxStep }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), SLOW_AFTER);
+    return () => clearTimeout(timer);
+  }, []);
+  const { text, waitsFor, part } = STEPS[step];
+  return (
+    <>
+      <div className="spinner" aria-hidden />
+      <div>
+        {part && (
+          <div className="tx-parts" aria-hidden>
+            <span className={part === 2 ? "done" : "now"}>{part === 2 ? "✓" : "1"} allow</span>
+            <span className={part === 2 ? "now" : ""}>2 pay</span>
+          </div>
+        )}
+        {text}
+        {slow && <div className="small">{SLOW_TEXT[waitsFor]}</div>}
+      </div>
+    </>
+  );
+}
+
+/** Goes next to every action's button: the loader while it waits for the wallet or the network, then any error. */
+export function ActionStatus({ action }: { action: Pick<Action, "error" | "step"> }) {
+  const box = useRef<HTMLDivElement>(null);
+  // On a small screen the loader can be below the edge of the window.
+  useEffect(() => {
+    if (action.step) box.current?.scrollIntoView({ block: "nearest" });
+  }, [action.step]);
+  return (
+    <>
+      <div ref={box} role="status" className={action.step ? "tx-loader" : undefined}>
+        {action.step && <StepLoader key={action.step} step={action.step} />}
+      </div>
+      {action.error && (
+        <div className="notice bad" role="alert">
+          {action.error}
+        </div>
+      )}
+    </>
+  );
 }
 
 export function LoadingState({ label = "loading…" }: { label?: string }) {

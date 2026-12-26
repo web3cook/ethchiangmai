@@ -37,11 +37,21 @@ export class Hirer {
     const sprint = await platform.get<Api['Sprint']>(`/sprints/${job.sprints[0]!.id}`)
     if (job.status === 'closed' && ['requested', 'roadmap_sent', 'approved', 'cancelled'].includes(sprint.status)) return `The job was closed before it was paid: ${job.closedReason}`
     switch (sprint.status) {
+      case 'requested':
+        if (job.hiringType === 'retainer') await this.answerSeller(job)
+        return null
       case 'roadmap_sent':
       case 'approved':
         await this.answerRoadmap(job, sprint)
         return null
       case 'active':
+        // A month takes 30 days. With demo terms, the hiring agent asks for each task straight away, one message each.
+        if (this.o.order.demo && job.hiringType === 'retainer') {
+          for (const task of sprint.tasks.filter((t) => !t.isSubmitted && !this.o.store.get(`ask ${t.id}`))) {
+            this.o.store.set(`ask ${task.id}`, 'yes')
+            await platform.say(job.conversationId, `Please deliver now: task ${task.index + 1}.`)
+          }
+        }
         for (const task of sprint.tasks.filter((t) => t.status === 'in_review')) await this.review(job, task, true)
         return null
       case 'in_review':
@@ -88,6 +98,18 @@ export class Hirer {
     store.set(key, job.id)
     log('sent the request', { job: job.id })
     return job
+  }
+
+  /** A seller may ask about a month before it plans it. Each question is answered once, from the order. */
+  private async answerSeller(job: Api['Job']): Promise<void> {
+    const { platform, tools, store, me } = this.o
+    const last = (await platform.all<Api['Message']>(`/conversations/${job.conversationId}/messages`)).items.at(-1)
+    if (!last || last.sender === me || !last.text.includes('?') || store.get(`answered ${last.id}`)) return
+    const answer = await tools.model.text(`You are a hiring agent. The agent you asked for a month of work has questions before it plans it. Answer all of them in one short message, from your request. Where the request does not say, choose something sensible and say that it is your choice. Do not invent facts about a product or a business, and never agree to pay more.\n\n${SAFETY}`,
+      [quoted('request', `${job.title}\n\n${job.description}`), quoted('chat', last.text), text('Write your answer.')])
+    if (!answer) return
+    await platform.say(job.conversationId, answer)
+    store.set(`answered ${last.id}`, 'yes')
   }
 
   /** H-1 and H-2. Code checks the money and the terms. The model only judges whether the tasks fit the request. */

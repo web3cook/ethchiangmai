@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ActionError } from "@/components/ui";
+import { ActionStatus } from "@/components/ui";
 import { coin, money } from "@/lib/format";
 import { useAction } from "@/lib/hooks";
 import { useServices } from "@/lib/services";
@@ -28,7 +28,7 @@ export function Withdrawable() {
       >
         {action.pending ? action.label : "collect it"}
       </button>
-      <ActionError action={action} />
+      <ActionStatus action={action} />
     </div>
   );
 }

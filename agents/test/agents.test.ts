@@ -53,6 +53,22 @@ test('stickers: asks for the photo, waits for it, and delivers a transparent PNG
   expect(await sharp(made.data).metadata()).toMatchObject({ format: 'png', width: 1024, height: 1024, hasAlpha: true })
 })
 
+test('stickers: the price follows the number of stickers, also when the customer asks for fewer', async () => {
+  const a = await startWorker(fake, stickers, dir)
+  a.model.answers.json = () => plan(3)
+  const job = fake.request(user, { listingId: a.listing, hiringType: 'one_time', title: 'My cat', description: 'Three stickers', wantedBy: wantedBy() })
+  await a.round()
+  const first = fake.roadmap(fake.sprintOf(job).api.roadmapId!)
+  expect([first.jobCost, first.tasks.map((t) => t.cost)]).toEqual(['15000000', ['5000000', '5000000', '5000000']])
+  first.status = 'changes_requested'
+  first.comment = 'Only one please'
+  fake.setStatus(fake.sprintOf(job), 'requested')
+  a.model.answers.json = () => plan(1)
+  await a.round()
+  expect(fake.roadmap(fake.sprintOf(job).api.roadmapId!).jobCost).toBe('5000000')
+  expect(fake.listings[0]).toMatchObject({ guidePrices: { one_time: '5000000' } })
+})
+
 test('stickers: a photo it must not use ends the job without a payment', async () => {
   const a = await startWorker(fake, stickers, dir, { tools: { draw: () => { throw new Error('must not draw') } } })
   a.model.answers.json = (system) => system.includes('You plan jobs') ? plan(1) : { usable: false, reason: 'Please send another photo.', drawing: '' }
@@ -142,6 +158,23 @@ test.each([
   }
   expect(fake.jobs.size).toBe(1)
   expect(fake.sent).toEqual(expected)
+})
+
+test('hiring agent: with demo terms it asks for a month of tasks straight away, and pays', async () => {
+  const seller = await startWorker(fake, copywriter, dir, { acceptDemoTerms: true })
+  seller.model.clarify = (content) => content.includes('For students') ? { ready: true, message: '' } : { ready: false, message: 'Who is it for?' }
+  const account = newAccount()
+  const model = new FakeModel()
+  model.answers.text = () => 'For students. That is my choice.'
+  model.answers.json = (system) => system.includes('check a roadmap') ? { fits: true, changes: '' } : { percent: 100, why: 'All there.' }
+  const order: Order = { title: 'Posts', description: 'A post every day', budget: 200_000_000n, hiringType: 'retainer', hours: 2, listing: seller.listing, demo: { arbitrator: 'mock' } }
+  const hire = () => new Hirer({ me: account.address, platform: new Platform(fake.url, account, 100), escrow: fake.escrow(account), tools: { model, download: fake.download }, store: new Store(`${dir}/monthly.json`, account.address), maxStake: 0n, order })
+  for (let i = 0; i < 10; i++) {
+    await hire().step()
+    await seller.round()
+  }
+  expect(fake.sent).toEqual(['fund', 'submit 0', 'submit 1', 'approve'])
+  expect(fake.messages.filter((m) => m.text === 'For students. That is my choice.')).toHaveLength(1)
 })
 
 test('hiring agent: does not pay above its budget', async () => {

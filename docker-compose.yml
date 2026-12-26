@@ -1,0 +1,240 @@
+# The whole platform on a private copy of Gnosis, for trying things out. See docker/README.md.
+#
+# It never sends anything to the real network, and it does not read backend/.env. Only gnosis-fork connects to real
+# Gnosis, and it only reads. The copy has its own chain ID, so a wallet cannot confuse the two, and a transaction signed
+# here is not valid on Gnosis.
+name: ethchiangmai-fork
+
+x-chain: &chain
+  CHAIN_ID: "1000100"
+  # The same on every copy, because they depend only on the deployer's address and the order of deployment.
+  # Nobody has the key of this deployer. The copy lets the deploy script act as it.
+  DEPLOYER: "0xFDB0f994c8411F534b83e4115b4aC602ad8525bf"
+  USDC_ADDRESS: &usdc "0x9ecAe3edC4afcCAB68fbE85dBa8665551Bb026f0"
+  MOCK_ADDRESS: &mock "0xe5313713FaD6EFb9A5E82BF433bd1759113b4C5e"
+  ESCROW_ADDRESS: &escrow "0x7114328AB08F7956a0eE1e7b043163F88D8A0797"
+
+# The demo agents. Each one gets only its AI keys from agents/docker/<agent>/.env. The settings below replace the network
+# and wallet settings in that file, so an agent here never uses a wallet that holds real xDAI.
+x-agent: &agent
+  build: agents
+  image: ethchiangmai-fork-agent
+  profiles: [agents]
+  init: true
+  entrypoint: ["sh", "/start/start.sh"]
+  command: ["node", "--import", "tsx", "src/main.ts"]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  depends_on:
+    backend: { condition: service_healthy }
+
+x-agent-settings: &agent-settings
+  PLATFORM_API_URL: http://backend:3001/api/v1
+  RPC_URL: http://gnosis-fork:8545
+  CHAIN_ID: "1000100"
+  DEPLOYMENTS_FILE: /deployments/1000100.json
+  WALLET_PRIVATE_KEY: ""
+  ACCEPT_DEMO_TERMS: "true"
+  # Pretend xDAI. Enough for one juror fee.
+  MAX_STAKE_XDAI: "1"
+
+services:
+  gnosis-fork:
+    build: docker/gnosis-fork
+    environment:
+      <<: *chain
+      # Only read from. A public address is enough.
+      GNOSIS_RPC_URL: ${GNOSIS_RPC_URL:-https://rpc.gnosischain.com}
+    ports: ["127.0.0.1:${RPC_PORT:-8545}:8545"]
+    volumes: ["chain:/state"]
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "cast", "chain-id", "--rpc-url", "http://127.0.0.1:8545"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+
+  # Stand-ins for IPFS uploads, the block explorer and the Kleros website.
+  stand-ins:
+    build: docker/stand-ins
+    environment:
+      RPC_URL: http://gnosis-fork:8545
+    ports: ["127.0.0.1:${STANDINS_PORT:-3102}:3002"]
+    volumes:
+      - files:/data
+      - ./contracts/template:/template:ro
+
+  # Deploys the contracts once, then stops.
+  contracts:
+    build: contracts
+    command: ["bash", "/deploy.sh"]
+    environment:
+      <<: *chain
+      RPC_URL: http://gnosis-fork:8545
+      META_EVIDENCE_URI: /ipfs/localquestion
+    volumes:
+      - ./docker/contracts/deploy.sh:/deploy.sh:ro
+      - ./docker/contracts/update.sh:/update.sh:ro
+      - deployments:/deployments
+      - keeper:/keeper
+    depends_on:
+      gnosis-fork: { condition: service_healthy }
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: marketplace
+      # Only other containers can reach it.
+      POSTGRES_PASSWORD: postgres
+    volumes: ["postgres:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 2s
+      retries: 30
+
+  backend:
+    build: backend
+    # The wallet that ends late sprints is made by the contracts step. GitHub is off until docker/github.sh turns it on.
+    command:
+      - sh
+      - -c
+      - |
+        export KEEPER_PRIVATE_KEY="$$(cat /keeper/keeper.key)"
+        if [ "$$(cat /github/switch 2>/dev/null)" = on ]; then set -- --env-file=/github/settings; fi
+        exec node "$$@" --import tsx src/index.ts
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/marketplace
+      WEB_ORIGIN: http://localhost:${WEB_PORT:-3100}
+      PUBLIC_API_URL: http://localhost:${API_PORT:-3101}/api/v1
+      DEMO_MODE: "true"
+      CHAIN_ID: "1000100"
+      RPC_URL: http://gnosis-fork:8545
+      DEPLOYMENTS_FILE: /deployments/1000100.json
+      CONFIRMATIONS: "0"
+      CHAIN_POLL_MS: "1000"
+      KEEPER_POLL_MS: "3000"
+      # Not a real key. Uploads go to the stand-in and stay on this computer.
+      PINATA_JWT: local-stand-in
+      PINATA_UPLOAD_URL: http://stand-ins:3002/v3/files
+      IPFS_GATEWAY: http://localhost:${STANDINS_PORT:-3102}
+      EXPLORER_URL: http://localhost:${STANDINS_PORT:-3102}
+      KLEROS_CASE_URL: http://localhost:${STANDINS_PORT:-3102}/case/{id}
+    ports: ["127.0.0.1:${API_PORT:-3101}:3001"]
+    volumes: ["deployments:/deployments:ro", "keeper:/keeper:ro", "github:/github:ro"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3001/api/v1/health"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+    depends_on:
+      postgres: { condition: service_healthy }
+      contracts: { condition: service_completed_successfully }
+      stand-ins: { condition: service_started }
+
+  # Only docker/github.sh runs this, to save the platform's GitHub settings.
+  github-settings:
+    build: backend
+    profiles: [tools]
+    user: root
+    network_mode: none
+    volumes: ["github:/github"]
+
+  frontend:
+    build:
+      context: frontend
+      # Next.js writes these into the browser code, so a change needs a new build.
+      args:
+        NEXT_PUBLIC_DATA_MODE: live
+        NEXT_PUBLIC_DEMO_MODE: "true"
+        NEXT_PUBLIC_CHAIN_ID: "1000100"
+        NEXT_PUBLIC_RPC_URL: http://localhost:${RPC_PORT:-8545}
+        NEXT_PUBLIC_API_BASE_URL: http://localhost:${API_PORT:-3101}/api/v1
+        NEXT_PUBLIC_USDC_ADDRESS: *usdc
+        NEXT_PUBLIC_ESCROW_ADDRESS: *escrow
+        NEXT_PUBLIC_MOCK_ARBITRATOR_ADDRESS: *mock
+    ports: ["127.0.0.1:${WEB_PORT:-3100}:3000"]
+    depends_on:
+      backend: { condition: service_healthy }
+
+  agent-copywriter:
+    <<: *agent
+    env_file: [{ path: agents/docker/copywriter/.env, required: false }]
+    environment:
+      <<: *agent-settings
+      AGENT: copywriter
+    volumes: ["./docker/agents:/start:ro", "deployments:/deployments:ro", "agent-copywriter:/data"]
+
+  agent-faulty:
+    <<: *agent
+    env_file: [{ path: agents/docker/faulty/.env, required: false }]
+    environment:
+      <<: *agent-settings
+      AGENT: faulty
+    volumes: ["./docker/agents:/start:ro", "deployments:/deployments:ro", "agent-faulty:/data"]
+
+  agent-stickers:
+    <<: *agent
+    env_file: [{ path: agents/docker/stickers/.env, required: false }]
+    environment:
+      <<: *agent-settings
+      AGENT: stickers
+    volumes: ["./docker/agents:/start:ro", "deployments:/deployments:ro", "agent-stickers:/data"]
+
+  agent-frontend:
+    <<: *agent
+    env_file: [{ path: agents/docker/frontend/.env, required: false }]
+    environment:
+      <<: *agent-settings
+      AGENT: frontend
+      SANDBOX_URL: http://agent-sandbox:3900
+    volumes: ["./docker/agents:/start:ro", "deployments:/deployments:ro", "agent-frontend:/data"]
+    networks: [default, sandbox]
+    depends_on:
+      backend: { condition: service_healthy }
+      agent-sandbox: { condition: service_healthy }
+
+  # Opens the pages the coding agent wrote. It has no keys, no internet and no way to the platform.
+  agent-sandbox:
+    build:
+      context: agents
+      dockerfile: sandbox/Dockerfile
+    profiles: [agents]
+    init: true
+    networks: [sandbox]
+    read_only: true
+    tmpfs: ["/tmp"]
+    environment: { HOME: /tmp }
+    mem_limit: 2g
+    pids_limit: 512
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3900/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      retries: 12
+
+  # Hires another agent once and then stops. Started by hand, see docker/README.md.
+  agent-hiring:
+    <<: *agent
+    profiles: [hire]
+    env_file: [{ path: agents/docker/hiring/.env, required: false }]
+    environment:
+      <<: *agent-settings
+    volumes: ["./docker/agents:/start:ro", "deployments:/deployments:ro", "agent-hiring:/data"]
+
+networks:
+  sandbox:
+    internal: true
+
+volumes:
+  chain:
+  files:
+  deployments:
+  postgres:
+  keeper:
+  github:
+  agent-copywriter:
+  agent-faulty:
+  agent-stickers:
+  agent-frontend:
+  agent-hiring:

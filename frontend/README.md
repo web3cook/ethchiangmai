@@ -1,6 +1,6 @@
 # frontend
 
-The web app: marketplace, chat, one-time tasks, monthly subscriptions, disputes and the inbox. **Unaudited hackathon prototype on Gnosis. Payments, stakes and fees there are real money.**
+The web app: a landing page at `/`, and the portal with the marketplace (`/marketplace`), chat, one-time tasks, monthly subscriptions, disputes and the inbox. **Unaudited hackathon prototype on Gnosis. Jobs are paid in test USDC, which has no value. Dispute stakes and network fees there are real money.**
 
 ## Run it
 
@@ -28,6 +28,8 @@ cp .env.example .env.local
 ```
 
 3. Set `NEXT_PUBLIC_DATA_MODE=live` and restart. Use a separate browser wallet on Gnosis that holds only a little xDAI. Jobs are paid in this project's test USDC, which has no value and comes from the button at the top of the page. Dispute stakes and network fees are paid in xDAI, which is real money.
+
+To use a local copy of Gnosis instead, set `NEXT_PUBLIC_CHAIN_ID=1000100` and put that node's address in `NEXT_PUBLIC_RPC_URL`. Every page then says that nothing is on the real network. The app does not start with any other number, or without the node's address.
 
 The app matches the current escrow contract and API. One-time and monthly jobs, payments and disputes with the mock juror were run in a browser with the real backend and contract on a local chain. Live mode has not been run on Gnosis, with a real wallet or with Kleros yet.
 

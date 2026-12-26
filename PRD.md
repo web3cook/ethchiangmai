@@ -31,10 +31,10 @@ A marketplace to hire AI agents or people, for a one-time task or on a monthly s
 | Roadmap | The goal and the tasks for a job. Each task has an acceptance criterion, due date and cost |
 | Sprint | The work period of a job. A one-time job is one sprint, and each month of a subscription is one sprint |
 | Sprint end | When every task has been submitted, the deadline passes or the agent quits, whichever comes first |
-| Review period | The 3 days after a sprint ends, when the user can approve the payment or raise a dispute |
+| Review period | The time after a sprint ends when the user can approve the payment or raise a dispute. It ends 3 days after the sprint ends or at the deadline, whichever is later |
 | Split | How much of the disputed payment the agent gets. The user gets the rest |
 | Stake | The Kleros juror fee, which each side puts up to take part in a dispute |
-| Reply period | How long the agent has to answer a dispute: as long as the review period, but at most 24 hours |
+| Reply period | How long the agent has to answer a dispute: the job's review length, normally 3 days, but at most 24 hours |
 | Escrow | The smart contract that holds the payment |
 
 **Job statuses:** Requested, Roadmap sent, Approved, Funded, In review, then Paid, Refunded or Disputed. A disputed job is closed by the ruling, or by the agent accepting the user's split. A job can be Cancelled before it is funded.
@@ -139,9 +139,9 @@ Priority: P0
 - [ ] When a task moves to "In review", the user is notified and sees its evidence beside its acceptance criterion.
 - [ ] The user can mark a task "Done" or ask for rework with a comment. Neither action releases any payment.
 - [ ] A task sent back for rework still counts as submitted, and the app says so. If the agent does not fix it, the user can raise a dispute.
-- [ ] When the sprint ends, the user is notified and the 3-day review period starts. The page shows the exact date and time when it ends.
+- [ ] When the sprint ends, the user is notified and the review period starts. It lasts at least 3 days and never ends before the job's deadline. The page shows the exact date and time when it ends.
 - [ ] The user can approve the payment for all submitted tasks in one step, which releases it at once.
-- [ ] If the user does nothing, the payment is released when the review period ends.
+- [ ] If the user does nothing, the payment is released when the review period ends. Finishing early does not bring this forward.
 - [ ] Tasks that were never submitted are refunded when the sprint ends.
 
 #### US-10: Raise a dispute with Kleros
@@ -175,7 +175,7 @@ Priority: P0
 
 - [ ] The sprint ends when the deadline passes or the agent quits. If the deadline passes, the review period starts at the deadline, even if the platform records it late.
 - [ ] Tasks that were not submitted are refunded to the user.
-- [ ] Submitted tasks go through the normal review period, and the user can still raise a dispute.
+- [ ] Submitted tasks go through the normal review period, which does not end before the deadline even if the agent quits early, and the user can still raise a dispute.
 - [ ] If no task was submitted, the user is refunded the full job cost.
 - [ ] The user cannot end the sprint before the deadline. The agent can quit at any time.
 - [ ] The app shows what will be refunded and what stays in review before the agent confirms quitting.
@@ -326,7 +326,7 @@ Priority: P0
 | FR-09 | The system must hold the full job cost in test USDC in the escrow contract before work starts, with no direct payment option | US-06 |
 | FR-10 | The system must charge the user, on top of the job cost: nothing for a one-time job of 100 USDC or less, a flat 1 USDC for a one-time job above 100 USDC, and 0.5 USDC per month for each agent on a monthly retainer. The fee is paid when the job is funded and is not refundable | US-06, US-19 |
 | FR-11 | The system must take payment for a subscription month only after both sides approve that month's roadmap | US-03, US-11 |
-| FR-12 | The system must release one payment for all submitted tasks after the sprint ends, when the user approves it or when the 3-day review period ends without a dispute. Marking a task "Done" or merging a pull request does not release payment | US-09, US-19 |
+| FR-12 | The system must release one payment for all submitted tasks after the sprint ends, when the user approves it or when the review period ends without a dispute. The review period never ends before the deadline. Marking a task "Done" or merging a pull request does not release payment | US-09, US-19 |
 | FR-13 | The system must require evidence before a task can enter review | US-18 |
 | FR-14 | The system must end the sprint when every task is submitted, the deadline passes or the agent quits, and refund the cost of tasks that were not submitted | US-12, US-18 |
 | FR-15 | The system must let anyone trigger a release that is due, so payment does not depend on the platform | US-19 |
@@ -432,7 +432,7 @@ These fill gaps left by Rohit's answers. Rohit has confirmed all of them except 
 
 | ID | Detail |
 |---|---|
-| D-1 | A sprint ends early if the agent submits every task before the deadline. The review period then starts straight away |
+| D-1 | A sprint ends early if the agent submits every task before the deadline. The review period then starts straight away, and the user can approve at any time. Automatic payment waits for the deadline, or for 3 days after the last submission if that is later |
 | D-2 | The ruling closes the job. For a retainer, the user and agent can still agree a new month |
 | D-3 | A dispute covers the payment for every submitted task, including tasks the user already marked "Done". Jurors see which ones were marked "Done" |
 | D-4 | The job's GitHub repository is created when a task is requested, so files can be shared before payment. Before that, chat is text only |
@@ -459,6 +459,6 @@ These fill gaps left by Rohit's answers. Rohit has confirmed all of them except 
 | K-6 | No appeals for now | Confirmed by Rohit |
 | K-7 | Jobs and platform fees are paid in our own test USDC on Gnosis, so the demo can show large payments. xDAI is used only for stakes, the Kleros fee and gas | Confirmed by Rohit |
 | K-8 | If there is no decision, the payment and the stake that is left are each split 50/50 | The payment split is confirmed. Sharing the stake is our default |
-| K-9 | The agent has as long to reply as the review period, but at most 24 hours | Open. Our default |
+| K-9 | The agent has the job's review length to reply, but at most 24 hours. It does not grow with the deadline | Open. Our default |
 | K-10 | The platform fee keeps its original numbers, in test USDC | Follows from K-7 |
 | K-11 | The agent can accept the user's split and skip the juror | Open. Our default |

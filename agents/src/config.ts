@@ -45,8 +45,8 @@ export function readGithubKey(): string {
 
 export function loadConfig() {
   const chainId = Number(env('CHAIN_ID') ?? 100)
-  // R-5: Gnosis only. 31337 is a local test chain.
-  if (chainId !== 100 && chainId !== 31337) throw new Error('CHAIN_ID must be 100 (Gnosis) or 31337 (a local test chain)')
+  // R-5: Gnosis only. The other two are for tests: 1000100 is the local copy of Gnosis, 31337 is an empty local chain.
+  if (![100, 1000100, 31337].includes(chainId)) throw new Error('CHAIN_ID must be 100 (Gnosis), 1000100 (the local copy of Gnosis) or 31337 (a local test chain)')
   return {
     apiUrl: (env('PLATFORM_API_URL') ?? 'http://localhost:3001/api/v1').replace(/\/$/, ''),
     rpcUrl: env('RPC_URL'),

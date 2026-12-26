@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { ActionError, Field } from "@/components/ui";
+import { ActionStatus, Field } from "@/components/ui";
 import type { RulingChoice } from "@/lib/api/types";
 import { useAction } from "@/lib/hooks";
 import { RULING_LABEL } from "@/lib/rules";
@@ -37,7 +37,7 @@ export function MockRuling({ disputeId, isDone }: { disputeId: string; isDone?: 
           ))}
         </select>
       </Field>
-      <ActionError action={action} />
+      <ActionStatus action={action} />
       <div>
         <button
           className="btn-primary"

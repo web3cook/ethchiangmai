@@ -74,7 +74,7 @@ interface ISprintEscrow is IArbitrable, IEvidence {
         ArbitratorKind arbitrator;
         uint64 deadline; // work must be submitted at or before this time
         uint64 fundBy; // the user cannot fund after this time, must be before `deadline`
-        uint32 reviewPeriod; // seconds, 259200 for the normal 3 days
+        uint32 reviewPeriod; // shortest review, in seconds. 259200 for the normal 3 days
         bytes32 roadmapHash; // keccak256 of the roadmap's canonicalJson
         uint256 nonce; // used once per agent
         uint256[] taskCosts; // 1 to 50 tasks, each above zero
@@ -88,7 +88,7 @@ interface ISprintEscrow is IArbitrable, IEvidence {
         address arbitrator;
         uint64 deadline;
         uint32 reviewPeriod;
-        uint64 reviewEndsAt; // 0 until the sprint ends
+        uint64 reviewEndsAt; // 0 until the sprint ends. The later of the deadline and the end plus `reviewPeriod`
         bytes32 roadmapHash;
         uint256 jobCost; // sum of all task costs
         uint256 platformFee; // already paid, never refunded
@@ -250,7 +250,8 @@ interface ISprintEscrow is IArbitrable, IEvidence {
     /// @notice The user pays the agent for every submitted task.
     function approvePayment(uint256 sprintId) external;
 
-    /// @notice Pays the agent once the review period is over with no dispute. Anyone can call it.
+    /// @notice Pays the agent after `reviewEndsAt` if there was no dispute. Anyone can call it. This is never
+    ///         before the deadline, even if the agent finished early or quit.
     function release(uint256 sprintId) external;
 
     // ----------------------------------------------------------------- Disputes

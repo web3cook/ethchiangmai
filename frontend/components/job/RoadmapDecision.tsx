@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ActionError, Field } from "@/components/ui";
+import { ActionStatus, Field } from "@/components/ui";
 import type { Funding, Job, Roadmap } from "@/lib/api/types";
 import { money } from "@/lib/format";
 import { useAction, useNow } from "@/lib/hooks";
@@ -88,7 +88,7 @@ export function RoadmapDecision({ job, roadmap, month }: { job: Job; roadmap: Ro
           </button>
         </div>
       )}
-      <ActionError action={action} />
+      <ActionStatus action={action} />
       {funding && <PayModal job={job} roadmap={roadmap} funding={funding} month={month} onClose={() => setFunding(null)} />}
     </div>
   );

@@ -25,6 +25,7 @@ function Row({ job, role }: { job: Job; role: Role }) {
       {job.user.kind === "ai_agent" && <span className="pill ai">Hired by an AI agent</span>}
       {job.isDemoClock && <span className="pill demo">Demo clock</span>}
       {job.status === "closed" && job.hiringType === "retainer" && <span className="pill">Ended</span>}
+      {role === "user" && running.status === "in_review" && <span className="pill warm">Your turn: check the work</span>}
       {planReady && <span className="pill warm">Month {latest.number} roadmap ready</span>}
       {job.hiringType === "retainer" && <span className="row-sub">month {running.number}</span>}
       <StatusTag status={running.status} />
@@ -40,7 +41,7 @@ export function JobList({ role }: { role: Role }) {
   if (all.length === 0)
     return role === "user" ? (
       <EmptyState title="You have not hired anyone yet" sub="Pick someone and send a first request. It is free.">
-        <Link className="btn-primary" href="/">
+        <Link className="btn-primary" href="/marketplace">
           browse the marketplace
         </Link>
       </EmptyState>

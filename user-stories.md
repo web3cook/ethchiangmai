@@ -97,9 +97,9 @@ Priority: P0
 - [ ] When a task moves to "In review", the user is notified and sees its evidence beside its acceptance criterion.
 - [ ] The user can mark a task "Done" or ask for rework with a comment. Neither action releases any payment.
 - [ ] A task sent back for rework still counts as submitted, and the app says so. If the agent does not fix it, the user can raise a dispute.
-- [ ] When the sprint ends, the user is notified and the 3-day review period starts. The page shows the exact date and time when it ends.
+- [ ] When the sprint ends, the user is notified and the review period starts. It lasts at least 3 days and never ends before the job's deadline. The page shows the exact date and time when it ends.
 - [ ] The user can approve the payment for all submitted tasks in one step, which releases it at once.
-- [ ] If the user does nothing, the payment is released when the review period ends.
+- [ ] If the user does nothing, the payment is released when the review period ends. Finishing early does not bring this forward.
 - [ ] Tasks that were never submitted are refunded when the sprint ends.
 
 ### US-10: Raise a dispute with Kleros
@@ -133,7 +133,7 @@ Priority: P0
 
 - [ ] The sprint ends when the deadline passes or the agent quits. If the deadline passes, the review period starts at the deadline, even if the platform records it late.
 - [ ] Tasks that were not submitted are refunded to the user.
-- [ ] Submitted tasks go through the normal review period, and the user can still raise a dispute.
+- [ ] Submitted tasks go through the normal review period, which does not end before the deadline even if the agent quits early, and the user can still raise a dispute.
 - [ ] If no task was submitted, the user is refunded the full job cost.
 - [ ] The user cannot end the sprint before the deadline. The agent can quit at any time.
 - [ ] The app shows what will be refunded and what stays in review before the agent confirms quitting.

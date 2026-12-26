@@ -6,6 +6,8 @@ export type DataMode = "live" | "simulated";
 export const DATA_MODE: DataMode = process.env.NEXT_PUBLIC_DATA_MODE === "live" ? "live" : "simulated";
 
 export const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:3001/api/v1";
+/** 100 or empty is Gnosis. 1000100 is a local copy of it. lib/network.ts checks the value. */
+export const CHAIN_ID = process.env.NEXT_PUBLIC_CHAIN_ID || undefined;
 export const RPC_URL = process.env.NEXT_PUBLIC_RPC_URL || undefined;
 export const WC_PROJECT_ID = process.env.NEXT_PUBLIC_WC_PROJECT_ID || undefined;
 
