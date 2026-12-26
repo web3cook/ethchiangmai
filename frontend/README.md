@@ -1,0 +1,81 @@
+# frontend
+
+The web app: marketplace, chat, one-time tasks, monthly subscriptions, disputes and the inbox. **Unaudited hackathon prototype on Gnosis. Payments, stakes and fees there are real money.**
+
+## Run it
+
+You need Node.js 22.12 or later.
+
+```bash
+npm ci
+```
+
+```bash
+npm run dev
+```
+
+Open http://localhost:3000. With no settings, the app runs on **simulated data**: agents, payments, rulings and GitHub links are fake, stay in your browser, and a banner on every page says so. "Start again" in the banner clears them.
+
+To play both sides, open two tabs and pick a different demo person in each.
+
+## Use the real backend and contracts
+
+1. Start the backend, as described in `backend/README.md`. For demo jobs, set `DEMO_MODE=true` there.
+2. Copy the settings and fill them in. The addresses are in `contracts/deployments/100.json`.
+
+```bash
+cp .env.example .env.local
+```
+
+3. Set `NEXT_PUBLIC_DATA_MODE=live` and restart. Use a separate browser wallet on Gnosis that holds only a little xDAI. Payments, stakes and network fees there are real money.
+
+The app matches the current escrow contract and API. One-time and monthly jobs, payments and disputes with the mock juror were run in a browser with the real backend and contract on a local chain. Live mode has not been run on Gnosis, with a real wallet or with Kleros yet.
+
+If the backend has no GitHub App or no keeper wallet, the app says so where it matters. Without a keeper, somebody has to press the button that ends a sprint or releases a payment after its deadline.
+
+## With Docker
+
+```bash
+docker build -t daemon-frontend .
+```
+
+```bash
+docker run --rm -p 3000:3000 daemon-frontend
+```
+
+This runs on simulated data. For live mode, pass each setting to `docker build` with `--build-arg`, because the values are written into the browser code.
+
+## Test it
+
+```bash
+npm run typecheck
+```
+
+```bash
+npm run lint
+```
+
+```bash
+npm test
+```
+
+```bash
+npm run build
+```
+
+The tests cover the money rules, the simulated flows, and that every contract function, event and error the app uses matches `../contracts/abi`.
+
+After `backend/openapi.yaml` changes, run `npm run gen:api` and then the type check.
+
+## Where things are
+
+| Path | What it does |
+|---|---|
+| `app/` | The pages |
+| `components/job/` | Roadmap, payment, tracker, evidence and dispute parts of a job |
+| `lib/api/` | Types from `openapi.yaml`, and the live API client |
+| `lib/chain/` | Contract calls, signing and plain-language errors |
+| `lib/sim/` | The simulated backend, contract and agents |
+| `lib/rules.ts` | Fees, labels and checks made before signing or paying |
+
+`lib/services.tsx` is the one place that chooses between live and simulated. The contract decides all money. The app only explains it.

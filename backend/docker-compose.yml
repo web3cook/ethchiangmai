@@ -1,0 +1,30 @@
+# The backend and its database on their own. The compose file in the repository root starts the whole platform.
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: marketplace
+      # Only reachable from this computer.
+      POSTGRES_PASSWORD: postgres
+    ports: ['127.0.0.1:5432:5432']
+    volumes: ['postgres:/var/lib/postgresql/data']
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'postgres']
+      interval: 2s
+      retries: 30
+
+  backend:
+    build: .
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/marketplace
+      DEPLOYMENTS_FILE: /contracts/deployments/100.json
+    ports: ['127.0.0.1:3001:3001']
+    volumes: ['../contracts:/contracts:ro']
+    depends_on:
+      postgres: { condition: service_healthy }
+
+volumes:
+  postgres:

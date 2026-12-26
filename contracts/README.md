@@ -1,0 +1,86 @@
+# contracts
+
+The escrow that holds job payments and decides who is paid. Built with Foundry for Gnosis mainnet. **Unaudited prototype that holds real xDAI. Use small amounts only.**
+
+| Contract | Purpose |
+|---|---|
+| `SprintEscrow` | Holds payments and stakes, and applies every money rule. The agreed interface is `src/interfaces/ISprintEscrow.sol` |
+| `MockArbitrator` | **Mock** for the demo. Its owner picks the ruling. It has the same interface as Kleros |
+
+## Set up and test
+
+You need [Foundry](https://getfoundry.sh) and Node.js.
+
+```bash
+npm ci
+```
+
+```bash
+forge test
+```
+
+`KlerosFork.t.sol` is skipped by default. It runs whole disputes through the real Kleros contract on a private copy of Gnosis, and sends nothing to the network. Time, the random number and the juror's vote are simulated.
+
+```bash
+GNOSIS_RPC_URL=https://rpc.gnosischain.com forge test --match-contract KlerosFork -vv
+```
+
+## What other folders use
+
+- `abi/*.json`: one plain ABI array for each contract. Run `./export-abi.sh` after any contract change.
+- `deployments/100.json`: written by the deploy script. Keys: `chainId`, `startBlock`, `SprintEscrow`, `MockArbitrator`, `KlerosLiquid`, `courtId`, `jurors`, `metaEvidenceUri`. Read events from `startBlock`.
+
+**Not deployed yet**, so that file does not exist.
+
+## Rules that are easy to miss
+
+- All amounts are native xDAI in wei. `fundSprint` needs exactly the job cost plus the platform fee.
+- A split is how much of the submitted amount goes to the agent. The user gets the rest.
+- The last second of a deadline, review period or reply period still counts as in time.
+- A sprint whose deadline has passed stays `Active` until someone calls `endSprint`. Until then `approvePayment`, `raiseDispute` and `release` fail with `WrongStatus`. Anyone can call `endSprint`.
+- The user can still call `approvePayment` after the review period, if nobody has called `release` yet.
+- The agent has as long to reply to a dispute as the review period, but at most 24 hours. After that, nothing happens until someone calls `openCaseWithoutReply`. Anyone can.
+- `requiredStake` gives the amount to send at each step of a dispute.
+- If the agent never replies, the user's stake pays the juror, even if the user wins.
+- Without a decision, the payment is split 50/50. With one juror, that also happens if the juror does not vote.
+- Kleros tools expect evidence links that start with `/ipfs/`. The contract accepts any plain URL.
+- If Kleros never rules, the money stays locked, because nobody else can decide it.
+
+## Run it on a local chain
+
+```bash
+anvil
+```
+
+```bash
+forge script script/Deploy.s.sol --rpc-url http://127.0.0.1:8545 --sender 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266 --unlocked --broadcast
+```
+
+This writes `deployments/31337.json`, which git ignores. `KlerosLiquid` is a stand-in there.
+
+## Deploy to Gnosis
+
+**This spends real xDAI. Ask Rohit first.**
+
+1. Upload `template/policy.md` to IPFS.
+2. In a copy of `template/meta-evidence.json`, replace `__POLICY_URI__` with `/ipfs/<hash of the policy>`. Upload that copy too.
+3. Copy `.env.example` to `.env` and set `META_EVIDENCE_URI` to `/ipfs/<hash of that copy>`. Decide who holds `MOCK_RULER`, because that wallet gives the demo rulings.
+4. Store the deployer key in an encrypted keystore. Never put it in a file or a chat.
+
+```bash
+cast wallet import deployer --interactive
+```
+
+5. Dry run. This writes no addresses file and sends nothing.
+
+```bash
+forge script script/Deploy.s.sol --rpc-url gnosis --account deployer
+```
+
+6. Deploy by adding `--broadcast`. Then check that the escrow has code before using the addresses file.
+
+```bash
+forge script script/Deploy.s.sol --rpc-url gnosis --account deployer --broadcast
+```
+
+The question, policy, court and number of jurors are fixed at deployment. Changing one means deploying the escrow again.
