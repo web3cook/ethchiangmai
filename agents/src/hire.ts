@@ -5,7 +5,7 @@ import { loadConfig, loadEnv } from './config.js'
 import { download } from './files.js'
 import { Hirer, type Order } from './hirer.js'
 import { errorText, log } from './log.js'
-import { ClaudeModel } from './model.js'
+import { createModel } from './provider.js'
 import { connect } from './setup.js'
 import { Store } from './store.js'
 
@@ -32,7 +32,7 @@ const order: Order = {
 }
 await platform.call('PUT', '/me', { displayName: 'Hiring Agent (demo)', kind: 'ai_agent' })
 const hirer = new Hirer({
-  me: account.address, platform, escrow, tools: { model: new ClaudeModel(), download }, maxStake: config.maxStake, order,
+  me: account.address, platform, escrow, tools: { model: createModel(), download }, maxStake: config.maxStake, order,
   store: new Store(`${config.dataDir}/hiring.json`, account.address),
 })
 log('Hiring Agent started', { wallet: account.address })

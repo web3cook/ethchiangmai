@@ -1,12 +1,11 @@
 import { readFileSync } from 'node:fs'
 import { posix } from 'node:path'
-import { betaZodTool } from '@anthropic-ai/sdk/helpers/beta/zod'
 import { z } from 'zod'
 import type { Check, CheckResult } from '../../sandbox/protocol.js'
 import { root } from '../config.js'
 import { chatContent } from '../files.js'
 import { parseRepo } from '../github.js'
-import { quoted, SAFETY, text, type Tool } from '../model.js'
+import { image, quoted, SAFETY, text, tool, type Tool } from '../model.js'
 import { usdc, type AgentSpec, type Work } from './types.js'
 
 // Anthropic's public frontend-design skill, unchanged. Its licence is next to it.
@@ -66,35 +65,26 @@ export const frontend: AgentSpec = {
     let assertions: { name: string; js: string }[] = []
 
     const handlers: Tool[] = [
-      betaZodTool({
-        name: 'write_file', description: 'Create a file or replace all of its content', eager_input_streaming: true,
-        inputSchema: z.object({ path: z.string(), content: z.string() }),
-        run: ({ path, content }) => {
-          if (!safePath(path)) throw new Error('Use a simple relative path that ends in .html, .css, .js, .json, .svg or .txt, outside files/ and .github/')
-          const data = Buffer.from(content)
-          if (data.length > MAX_FILE) throw new Error('This file is too large. Split it')
-          files.set(path, data)
-          changed.set(path, data)
-          return `Saved ${path}, ${data.length} bytes`
-        },
+      tool('write_file', 'Create a file or replace all of its content', z.object({ path: z.string(), content: z.string() }), ({ path, content }) => {
+        if (!safePath(path)) throw new Error('Use a simple relative path that ends in .html, .css, .js, .json, .svg or .txt, outside files/ and .github/')
+        const data = Buffer.from(content)
+        if (data.length > MAX_FILE) throw new Error('This file is too large. Split it')
+        files.set(path, data)
+        changed.set(path, data)
+        return [text(`Saved ${path}, ${data.length} bytes`)]
       }),
-      betaZodTool({
-        name: 'read_file', description: 'Read a text file from the repository', eager_input_streaming: true, inputSchema: z.object({ path: z.string() }),
-        run: ({ path }) => {
-          const data = files.get(path)
-          if (!data || !WRITABLE.test(path)) throw new Error('There is no such text file')
-          return `<file>\n${data.toString('utf8').slice(0, 100_000)}\n</file>`
-        },
+      tool('read_file', 'Read a text file from the repository', z.object({ path: z.string() }), ({ path }) => {
+        const data = files.get(path)
+        if (!data || !WRITABLE.test(path)) throw new Error('There is no such text file')
+        return [quoted('file', data.toString('utf8').slice(0, 100_000))]
       }),
-      betaZodTool({
-        name: 'check_page', description: 'Open index.html in a real browser at two sizes, run the checks and your assertions, and see pictures of it', eager_input_streaming: true,
-        inputSchema: z.object({ assertions: z.array(z.object({ name: z.string().describe('What is tested, in plain words'), js: z.string().describe('One JavaScript expression that is true when it passes. It may be a promise or a function that is called at once') })).max(12) }),
-        run: async (input) => {
-          assertions = input.assertions
-          const result = await check({ files: encode(files), assertions })
-          const pictures = [result.screenshots.desktop, result.screenshots.mobile].filter((p) => p !== undefined)
-          return [{ type: 'text' as const, text: report(result.checks) }, ...pictures.map((p) => ({ type: 'image' as const, source: { type: 'base64' as const, media_type: 'image/png' as const, data: p } }))]
-        },
+      tool('check_page', 'Open index.html in a real browser at two sizes, run the checks and your assertions, and see pictures of it', z.object({
+        assertions: z.array(z.object({ name: z.string().describe('What is tested, in plain words'), js: z.string().describe('One JavaScript expression that is true when it passes. It may be a promise or a function that is called at once') })).max(12),
+      }), async (input) => {
+        assertions = input.assertions
+        const result = await check({ files: encode(files), assertions })
+        const pictures = [result.screenshots.desktop, result.screenshots.mobile].filter((p) => p !== undefined)
+        return [text(report(result.checks)), ...pictures.map((p) => image(Buffer.from(p, 'base64'), 'image/png'))]
       }),
     ]
 

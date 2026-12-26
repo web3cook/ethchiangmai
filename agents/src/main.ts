@@ -7,7 +7,7 @@ import { download } from './files.js'
 import { GitHub } from './github.js'
 import { openAiDraw } from './images.js'
 import { errorText, log } from './log.js'
-import { ClaudeModel } from './model.js'
+import { createModel } from './provider.js'
 import { connect, sandbox } from './setup.js'
 import { Store } from './store.js'
 import { Worker } from './worker.js'
@@ -25,7 +25,7 @@ if (!spec) {
 loadEnv(name)
 const config = loadConfig()
 // Each agent gets only the tools it needs. A missing key stops the agent here, before it is listed.
-const tools: Tools = { model: new ClaudeModel(), download }
+const tools: Tools = { model: createModel(), download }
 if (name === 'stickers') tools.draw = openAiDraw()
 if (name === 'frontend') {
   tools.code = new GitHub({ id: need('GITHUB_APP_ID'), installation: need('GITHUB_INSTALLATION_ID'), key: readGithubKey() })
