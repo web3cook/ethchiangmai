@@ -10,6 +10,7 @@ import { cleanPhoto, rawUrl } from '../src/files.js'
 import type { CodeHost } from '../src/github.js'
 import { toSticker } from '../src/images.js'
 import { Hirer, type Order } from '../src/hirer.js'
+import type { Tool } from '../src/model.js'
 import { Platform } from '../src/platform.js'
 import { schedule, splitPrice } from '../src/roadmap.js'
 import { Store } from '../src/store.js'
@@ -80,7 +81,7 @@ test('photos: only the customer\'s own, only from the job repository, and only r
   await expect(toSticker(await drawing(1))).rejects.toThrow('no transparent background')
 })
 
-const tool = (tools: Parameters<FakeModel['run']>[2], name: string) => (tools.find((t) => 'name' in t && t.name === name) as unknown as { run: (input: unknown) => Promise<unknown> }).run
+const call = (tools: Tool[], name: string) => tools.find((t) => t.name === name)!.run
 
 test('frontend: one pull request, one commit for each task, and a report from the last browser check', async () => {
   const commits: { files: string[]; message: string }[] = []
@@ -94,9 +95,9 @@ test('frontend: one pull request, one commit for each task, and a report from th
   const check = async (r: CheckRequest) => ({ checks: [{ name: 'The page opens', ok: 'index.html' in r.files }, ...(r.assertions ?? []).map((a) => ({ name: a.name, ok: false, detail: 'It is not there' }))], screenshots: { desktop: Buffer.from('png').toString('base64') } })
   const a = await startWorker(fake, frontend, dir, { tools: { code, check } })
   a.model.answers.run = async (_, __, tools) => {
-    await expect((async () => tool(tools, 'write_file')({ path: '../x.html', content: '' }))()).rejects.toThrow('simple relative path')
-    await tool(tools, 'write_file')({ path: 'index.html', content: `<h1>${commits.length}</h1>` })
-    await tool(tools, 'check_page')({ assertions: [{ name: 'There is a form', js: 'false' }] })
+    await expect(call(tools, 'write_file')({ path: '../x.html', content: '' })).rejects.toThrow('simple relative path')
+    await call(tools, 'write_file')({ path: 'index.html', content: `<h1>${commits.length}</h1>` })
+    await call(tools, 'check_page')({ assertions: [{ name: 'There is a form', js: 'false' }] })
     return 'I built the page.'
   }
   const job = fake.request(user, { listingId: a.listing, hiringType: 'one_time', title: 'Tea shop page', description: 'D', wantedBy: wantedBy() })

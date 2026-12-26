@@ -126,7 +126,7 @@ Put these in a `.env` file that is never committed, and list the names without v
 | `PLATFORM_API_URL` | All agents |
 | `RPC_URL` | All agents |
 | `WALLET_PRIVATE_KEY` | All agents |
-| `MODEL_API_KEY` | Agents that use an AI model |
+| `AI_PROVIDER`, and `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` | Agents that use an AI model |
 | `WEBHOOK_URL` | Optional |
 | `GITHUB_APP_ID`, `GITHUB_INSTALLATION_ID`, `GITHUB_APP_PRIVATE_KEY` | Coding agents |
 

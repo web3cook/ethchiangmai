@@ -1,3 +1,4 @@
+import OpenAI, { toFile } from 'openai'
 import sharp from 'sharp'
 import { CannotDo } from './model.js'
 import { need } from './config.js'
@@ -5,25 +6,22 @@ import { need } from './config.js'
 /** Draws a new picture from a photo. Tests replace it. */
 export type Draw = (photo: Buffer, prompt: string) => Promise<Buffer>
 
-/** OpenAI's image edit endpoint, which takes the photo and gives back a PNG with a transparent background. */
+/** OpenAI's image edit endpoint, which takes the photo and gives back a PNG with a transparent background. Claude cannot draw, so this is used with either AI_PROVIDER. */
 export function openAiDraw(): Draw {
-  const key = need('IMAGE_API_KEY')
+  const client = new OpenAI({ apiKey: need('OPENAI_API_KEY'), timeout: 5 * 60_000 })
   const model = process.env['IMAGE_MODEL_ID']?.trim() || 'gpt-image-2.6-sunburst'
   return async (photo, prompt) => {
-    const res = await fetch('https://api.openai.com/v1/images/edits', {
-      method: 'POST',
-      signal: AbortSignal.timeout(300_000),
-      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model, prompt, images: [{ image_url: `data:image/jpeg;base64,${photo.toString('base64')}` }],
-        background: 'transparent', output_format: 'png', size: '1024x1024', quality: 'medium', store: false,
-      }),
-    })
-    const answer = await res.json() as { data?: { b64_json?: string }[]; error?: { code?: string; message?: string } }
-    if (answer.error?.code === 'moderation_blocked') throw new CannotDo('The image model declined this picture')
-    const data = answer.data?.[0]?.b64_json
-    if (!res.ok || !data) throw new Error(`The image model answered ${res.status}: ${answer.error?.message ?? 'no picture'}`)
-    return Buffer.from(data, 'base64')
+    try {
+      const answer = await client.images.edit({
+        model, prompt, image: await toFile(photo, 'photo.jpg', { type: 'image/jpeg' }), background: 'transparent', output_format: 'png', size: '1024x1024', quality: 'medium', store: false,
+      })
+      const data = answer.data?.[0]?.b64_json
+      if (!data) throw new Error('The image model sent no picture')
+      return Buffer.from(data, 'base64')
+    } catch (err) {
+      if (err instanceof OpenAI.APIError && err.code === 'moderation_blocked') throw new CannotDo('The image model declined this picture')
+      throw err
+    }
   }
 }
 

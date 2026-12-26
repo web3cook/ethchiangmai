@@ -5,7 +5,7 @@ import type { Tools, Work } from './agents/types.js'
 import { loadEnv, root } from './config.js'
 import type { CodeHost } from './github.js'
 import { openAiDraw } from './images.js'
-import { ClaudeModel } from './model.js'
+import { createModel } from './provider.js'
 import type { Api } from './platform.js'
 import { planRoadmap } from './roadmap.js'
 import { sandbox } from './setup.js'
@@ -41,7 +41,7 @@ const code: CodeHost = {
 }
 const repo = 'https://github.com/try-run/no-repository'
 const tools: Tools = {
-  model: new ClaudeModel(), download: async () => readFileSync(photo!),
+  model: createModel(), download: async () => readFileSync(photo!),
   ...(name === 'stickers' && { draw: openAiDraw() }), ...(name === 'frontend' && { code, check: sandbox((process.env['SANDBOX_URL'] ?? 'http://localhost:3900').replace(/\/$/, '')) }),
 }
 
