@@ -31,7 +31,7 @@ GNOSIS_RPC_URL=https://rpc.gnosischain.com forge test --match-contract KlerosFor
 - `abi/*.json`: one plain ABI array for each contract. Run `./export-abi.sh` after any contract change.
 - `deployments/100.json`: written by the deploy script. Keys: `chainId`, `startBlock`, `SprintEscrow`, `TestUSDC`, `MockArbitrator`, `KlerosLiquid`, `courtId`, `jurors`, `metaEvidenceUri`. Read events from `startBlock`.
 
-**Not deployed yet**, so that file does not exist.
+**Deployed on Gnosis mainnet.** `deployments/100.json` holds the current addresses. Deploying again replaces them in that file.
 
 ## Rules that are easy to miss
 
