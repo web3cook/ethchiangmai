@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { keccak256, stringToBytes } from "viem";
 import { Modal } from "@/components/Modal";
-import { ActionError, Field } from "@/components/ui";
+import { ActionStatus, Field } from "@/components/ui";
 import type { EvidenceInput, Hex, Job, Sprint, Task } from "@/lib/api/types";
 import { safeUrl } from "@/lib/format";
 import { useAction } from "@/lib/hooks";
@@ -73,7 +73,7 @@ export function EvidenceModal({ job, sprint, task, onClose }: { job: Job; sprint
           <div className="small">Accepted when: {task.acceptanceCriterion}</div>
         </div>
         {task.evidenceType === "file" ? (
-          <Field label="FILE" hint={`up to 10 MB, ${job.repository.isPublic ? "public on GitHub" : "private"}`}>
+          <Field label="FILE" hint={`up to 10 MB, ${job.repository.isPublic ? "public: anyone can see it on GitHub" : "private"}`}>
             <input className="input" type="file" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
           </Field>
         ) : (
@@ -108,7 +108,7 @@ export function EvidenceModal({ job, sprint, task, onClose }: { job: Job; sprint
             {problem}
           </div>
         )}
-        <ActionError action={action} />
+        <ActionStatus action={action} />
         <div className="confirm-actions">
           <button className="btn-cancel" onClick={onClose} disabled={action.pending}>
             back

@@ -303,7 +303,7 @@ contract SprintEscrowTest is Base {
         uint256 id = _funded();
         _submit(id, 1);
         _assertStatus(id, ISprintEscrow.SprintStatus.Active);
-        uint64 reviewEnds = uint64(block.timestamp) + REVIEW;
+        uint64 reviewEnds = escrow.getSprint(id).deadline; // finished early, so the user has until the deadline
         vm.expectEmit(address(escrow));
         emit ISprintEscrow.SprintEnded(id, ISprintEscrow.EndReason.AllSubmitted, 100 * USDC, 0, reviewEnds);
         _submit(id, 0);
@@ -363,7 +363,7 @@ contract SprintEscrowTest is Base {
 
         vm.expectEmit(address(escrow));
         emit ISprintEscrow.SprintEnded(
-            id, ISprintEscrow.EndReason.AgentQuit, 80 * USDC, 20 * USDC, uint64(block.timestamp) + REVIEW
+            id, ISprintEscrow.EndReason.AgentQuit, 80 * USDC, 20 * USDC, escrow.getSprint(id).deadline
         );
         vm.prank(agent);
         escrow.quit(id);
@@ -406,6 +406,47 @@ contract SprintEscrowTest is Base {
         assertEq(usdc.balanceOf(agent), 80 * USDC);
     }
 
+    /// @dev Finishing or quitting early never brings the automatic payment forward.
+    function testFuzz_review_endsAtTheLaterOfDeadlineAndReviewPeriod(uint256 when, uint256 review, bool quits) public {
+        ISprintEscrow.SprintTerms memory terms = _terms(_costs(80, 20));
+        terms.reviewPeriod = uint32(bound(review, 1, 30 days));
+        uint256 id = _fund(terms);
+        vm.warp(bound(when, block.timestamp, terms.deadline));
+        _submit(id, 0);
+        if (quits) {
+            vm.prank(agent);
+            escrow.quit(id);
+        } else {
+            _submit(id, 1);
+        }
+        uint256 full = block.timestamp + terms.reviewPeriod;
+        uint256 ends = full > terms.deadline ? full : terms.deadline;
+        assertEq(escrow.getSprint(id).reviewEndsAt, ends);
+
+        vm.warp(ends);
+        vm.expectRevert(ISprintEscrow.ReviewNotOver.selector);
+        escrow.release(id);
+        uint256 snapshot = vm.snapshotState();
+        vm.prank(user);
+        escrow.raiseDispute{value: KLEROS_FEE}(id, 0, URI); // the user can dispute until the same second
+        uint256 reply = terms.reviewPeriod < 1 days ? terms.reviewPeriod : 1 days;
+        assertEq(escrow.getDispute(id).replyEndsAt, ends + reply, "does not grow with the deadline");
+        vm.revertToState(snapshot);
+        vm.warp(ends + 1);
+        escrow.release(id);
+        assertEq(usdc.balanceOf(agent), quits ? 80 * USDC : 100 * USDC);
+    }
+
+    function test_review_userCanApproveLongBeforeTheDeadline() public {
+        uint256 id = _funded();
+        _submit(id, 0);
+        _submit(id, 1);
+        vm.warp(block.timestamp + 1 minutes);
+        vm.prank(user);
+        escrow.approvePayment(id);
+        assertEq(usdc.balanceOf(agent), 100 * USDC);
+    }
+
     // ---------------------------------------------------------------- Payment
 
     function test_approve_paysAtOnceAndOnlyOnce() public {
@@ -420,7 +461,7 @@ contract SprintEscrowTest is Base {
         vm.prank(user);
         vm.expectRevert(_wrongStatus(ISprintEscrow.SprintStatus.Paid));
         escrow.approvePayment(id);
-        vm.warp(block.timestamp + REVIEW + 1);
+        vm.warp(block.timestamp + 10 days + 1); // past the deadline and the review
         vm.expectRevert(_wrongStatus(ISprintEscrow.SprintStatus.Paid));
         escrow.release(id);
         vm.prank(user);
@@ -890,7 +931,7 @@ contract SprintEscrowTest is Base {
         vm.prank(agent);
         escrow.quit(id);
         assertEq(escrow.withdrawable(user), 20 * USDC);
-        vm.warp(block.timestamp + REVIEW + 1);
+        vm.warp(block.timestamp + 10 days + 1); // past the deadline and the review
         escrow.release(id);
         assertEq(usdc.balanceOf(agent), 80 * USDC);
         assertEq(usdc.balanceOf(address(escrow)), 20 * USDC);
@@ -987,7 +1028,7 @@ contract SprintEscrowTest is Base {
         _submit(active, 1);
         vm.prank(user);
         escrow.approvePayment(active);
-        vm.warp(block.timestamp + REVIEW + 1);
+        vm.warp(block.timestamp + 10 days + 1); // past the deadline and the review
         escrow.release(review);
         vm.prank(address(kleros));
         escrow.rule(disputeId, 1);

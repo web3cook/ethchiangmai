@@ -2,9 +2,11 @@ import type { Address, Chain as Network, PublicClient, WalletClient } from "viem
 import type { Hex, SprintTerms } from "@/lib/api/types";
 import { coin, money, sameAddress } from "@/lib/format";
 import { escrowAbi, mockArbitratorAbi, termsTypes, usdcAbi } from "./abi";
-import type { Chain, OnStep } from "./chain";
+import type { Chain, OnStep, TxStep } from "./chain";
+import { waitUntilMined } from "./receipt";
+import { isDeclined } from "./errors";
 import { getGasFees } from "./gas";
-import { GET_TOKENS, TOKEN_GIFT, TOP_UP } from "@/lib/network";
+import { GET_TOKENS, COIN, TOKEN_GIFT, topUp } from "@/lib/network";
 
 const toContractTerms = (t: SprintTerms) => ({
   user: t.user as Address,
@@ -54,17 +56,22 @@ export function liveChain(
   async function send(
     on: OnStep,
     simulate: () => Promise<{ request: unknown }>,
-    step: "allowing" | "signing" = "signing",
+    [prepare, ask, sent]: [TxStep, TxStep, TxStep] = ["preparing", "signing", "confirming"],
   ): Promise<void> {
-    const wallet = await ready(on);
-    on(step);
-    const { request } = await simulate();
+    on(prepare);
     const fees = await getGasFees(client);
+    const held = await coinBalance();
+    // 21,000 is the least gas any transaction uses, so less than that can never be enough.
+    if (held === 0n || held < 21_000n * fees.maxFeePerGas)
+      throw new Error(`Your wallet has ${held ? "too little" : "no"} ${COIN} for the network fee. Nothing was charged. ${topUp(account)}`);
+    const wallet = await ready(on);
+    on(prepare);
+    const { request } = await simulate();
     const call = { ...(request as Parameters<WalletClient["writeContract"]>[0]), ...fees, account, chain };
+    on(ask);
     const hash = await wallet.writeContract(call as Parameters<WalletClient["writeContract"]>[0]);
-    on("confirming");
-    const receipt = await client.waitForTransactionReceipt({ hash });
-    if (receipt.status !== "success") throw new Error("The transaction failed onchain. Nothing changed. Try again.");
+    on(sent);
+    await waitUntilMined(client, hash);
   }
 
   const escrowCall = (
@@ -80,16 +87,19 @@ export function liveChain(
     client.readContract({ address: usdc(), abi: usdcAbi, functionName: "allowance", args: [account, escrow()] });
   const coinBalance = () => client.getBalance({ address: account });
 
-  /** Lets the escrow take exactly this payment. Public nodes can lag, so it waits until the permission can be seen. */
-  async function allow(total: bigint, on: OnStep): Promise<void> {
-    if ((await allowance()) >= total) return;
+  /**
+   * Lets the escrow take exactly this payment, and says whether that needed a transaction.
+   * Public nodes can lag, so it waits until the permission can be seen.
+   */
+  async function allow(total: bigint, on: OnStep): Promise<boolean> {
+    if ((await allowance()) >= total) return false;
     await send(
       on,
       () => client.simulateContract({ address: usdc(), abi: usdcAbi, functionName: "approve", args: [escrow(), total], account }),
-      "allowing",
+      ["preparing", "allowing", "allowSent"],
     );
     for (let i = 0; i < 10; i++) {
-      if ((await allowance()) >= total) return;
+      if ((await allowance()) >= total) return true;
       await new Promise((r) => setTimeout(r, 1_000));
     }
     throw new Error(`Your wallet allowed less than ${money(total)}. Try again and allow the full amount. Nothing was charged.`);
@@ -106,10 +116,11 @@ export function liveChain(
     evidenceUri: string,
     stake: bigint,
   ): Promise<void> {
+    on("preparing");
     const held = await coinBalance();
     if (held <= stake)
       throw new Error(
-        `Your wallet has ${coin(held)} and this needs ${coin(stake)} and a small network fee. ${TOP_UP} Nothing was charged.`,
+        `Your wallet has ${coin(held)} and this needs ${coin(stake)} and a small network fee. Nothing was charged. ${topUp(account)}`,
       );
     await send(on, () =>
       client.simulateContract({
@@ -161,20 +172,28 @@ export function liveChain(
       ),
 
     async fund(funding, on) {
+      on("preparing");
       const total = BigInt(funding.total);
       const held = await balance();
       if (held < total)
         throw new Error(`Your wallet has ${money(held)} and this needs ${money(total)}. ${GET_TOKENS} Nothing was charged.`);
-      await allow(total, on);
-      await send(on, () =>
-        client.simulateContract({
-          address: escrow(),
-          abi: escrowAbi,
-          functionName: "fundSprint",
-          args: [toContractTerms(funding.terms), funding.agentSignature as Hex],
-          account,
-        }),
-      );
+      const second = await allow(total, on);
+      await send(
+        on,
+        () =>
+          client.simulateContract({
+            address: escrow(),
+            abi: escrowAbi,
+            functionName: "fundSprint",
+            args: [toContractTerms(funding.terms), funding.agentSignature as Hex],
+            account,
+          }),
+        second ? ["between", "paying", "paySent"] : undefined,
+      ).catch((e: unknown) => {
+        if (second && isDeclined(e))
+          throw new Error("You allowed the payment but declined to pay. Nothing was charged. If you try again, your wallet asks only once.");
+        throw e;
+      });
     },
 
     submitTask: (sprintId, taskIndex, evidenceHash, on) =>

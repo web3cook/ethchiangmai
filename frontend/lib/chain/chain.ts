@@ -1,15 +1,50 @@
 import type { Funding, Hex, RulingChoice, SprintTerms } from "@/lib/api/types";
 import { NETWORK_NAME } from "@/lib/network";
 
-/** What the wallet is doing now, so the screen can say it. */
-export type TxStep = "switching" | "allowing" | "signing" | "confirming";
+/** What is happening now, so the screen can say it. Paying can take two transactions: allow, then pay. */
+export type TxStep =
+  | "switching"
+  | "preparing"
+  | "allowing"
+  | "allowSent"
+  | "between"
+  | "paying"
+  | "paySent"
+  | "signing"
+  | "confirming"
+  | "syncing";
 export type OnStep = (step: TxStep) => void;
 
-export const STEP_LABEL: Record<TxStep, string> = {
-  switching: `Switching to ${NETWORK_NAME}…`,
-  allowing: "Step 1 of 2: allow the payment in your wallet…",
-  signing: "Confirm in your wallet…",
-  confirming: "Confirming…",
+interface StepInfo {
+  /** Short, for the button. */
+  label: string;
+  /** Full sentence, for the loader. */
+  text: string;
+  /** Who the app is waiting for. It decides what to say when the wait is long. */
+  waitsFor: "app" | "wallet" | "network";
+  /** Which of the two payment transactions this belongs to. */
+  part?: 1 | 2;
+}
+
+export const STEPS: Record<TxStep, StepInfo> = {
+  switching: { label: "Switching network…", text: `Switch to ${NETWORK_NAME} in your wallet.`, waitsFor: "wallet" },
+  preparing: { label: "Preparing…", text: "Preparing the transaction. Your wallet will open next.", waitsFor: "app" },
+  allowing: { label: "Confirm in your wallet…", text: "Step 1 of 2. Allow the payment in your wallet.", waitsFor: "wallet", part: 1 },
+  allowSent: { label: "Confirming…", text: "Step 1 of 2. Waiting for the network to confirm. Your wallet will open again after this.", waitsFor: "network", part: 1 },
+  between: { label: "Preparing…", text: "Step 1 of 2 done. Preparing the payment, your wallet will open again.", waitsFor: "app", part: 2 },
+  paying: { label: "Confirm in your wallet…", text: "Step 2 of 2. Confirm the payment in your wallet.", waitsFor: "wallet", part: 2 },
+  paySent: { label: "Confirming…", text: "Step 2 of 2. Payment sent. Waiting for the network to confirm it.", waitsFor: "network", part: 2 },
+  signing: { label: "Confirm in your wallet…", text: "Confirm in your wallet.", waitsFor: "wallet" },
+  confirming: { label: "Confirming…", text: "Sent. Waiting for the network to confirm it.", waitsFor: "network" },
+  syncing: { label: "Updating…", text: "Confirmed on the network. Updating this page.", waitsFor: "app" },
+};
+
+/** Shown under the loader when a step takes long. */
+export const SLOW_AFTER = 20_000;
+export const SLOW_TEXT: Record<StepInfo["waitsFor"], string> = {
+  app: "This is taking longer than usual. Please keep this page open.",
+  wallet: "Still waiting for your wallet. If no window opened, open the wallet yourself and look for a request.",
+  network: "This is taking longer than usual. Please keep this page open, and do not send it again.",
 };
 
 /** Everything the app does with a wallet. Sprint IDs here are the contract's own numbers. */

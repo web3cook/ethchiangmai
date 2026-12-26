@@ -1,17 +1,37 @@
 "use client";
 
+import { LOCAL_COPY } from "@/lib/network";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
-import { ActionError, ErrorState, Field, LoadingState, PageHead, SignedIn } from "@/components/ui";
+import { DateInput } from "@/components/DateInput";
+import { ActionStatus, ErrorState, Field, LoadingState, PageHead, SignedIn } from "@/components/ui";
 import type { HiringType } from "@/lib/api/types";
 import { DATA_MODE, DEMO_MODE } from "@/lib/config";
-import { duration, fromLocalInput, money } from "@/lib/format";
-import { useAction, useListing } from "@/lib/hooks";
-import { platformFee } from "@/lib/rules";
+import { dateTime, fromLocalInput, money } from "@/lib/format";
+import { useAction, useListing, useNow } from "@/lib/hooks";
+import { farAwayDays, platformFee } from "@/lib/rules";
 import { useServices } from "@/lib/services";
 
 const REVIEW_CHOICES = [60, 120, 300, 900];
+const DEFAULT_REVIEW = 900;
+
+const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
+/** The demo agents never plan less than 30 minutes, so a shorter choice would not be kept. */
+const SHORT_CHOICES: [string, number][] = [
+  ["In 30 minutes", 30 * MINUTE],
+  ["In 1 hour", 60 * MINUTE],
+];
+const WANTED_CHOICES: [string, number][] = [
+  ...(DEMO_MODE ? SHORT_CHOICES : []),
+  ["In 1 day", DAY],
+  ["In 3 days", 3 * DAY],
+  ["In 1 week", 7 * DAY],
+  ["In 2 weeks", 14 * DAY],
+  ["In 1 month (30 days)", 30 * DAY],
+];
+const PICK = "pick";
 
 const COPY = {
   one_time: {
@@ -43,11 +63,13 @@ export default function HireForm({ type }: { type: HiringType }) {
   const { api } = useServices();
   const listing = useListing(id);
   const action = useAction();
+  const now = useNow();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [wantedBy, setWantedBy] = useState("");
+  const [when, setWhen] = useState("");
+  const [picked, setPicked] = useState("");
   const [tried, setTried] = useState(false);
-  const [review, setReview] = useState(DEMO_MODE ? 120 : 0);
+  const [review, setReview] = useState(DEMO_MODE ? DEFAULT_REVIEW : 0);
   const [arbitrator, setArbitrator] = useState<"mock" | "kleros">("mock");
   const copy = COPY[type];
 
@@ -71,20 +93,31 @@ export default function HireForm({ type }: { type: HiringType }) {
   const missing = {
     title: !title.trim() && (type === "one_time" ? "Add a title for the task." : "Add a title."),
     description: !description.trim() && (type === "one_time" ? "Describe the task." : "Add the goals for the first month."),
-    wantedBy: type === "one_time" && !fromLocalInput(wantedBy) && "Choose the date you want it finished.",
   };
+  /** The chosen date, counted from the given moment unless an exact date was picked. */
+  const wantedAt = (from: number): string | null =>
+    when === PICK ? fromLocalInput(picked) : when ? new Date(from + Number(when)).toISOString() : null;
+  const wantedProblem = (from: number): string | false => {
+    if (type !== "one_time") return false;
+    const at = wantedAt(from);
+    if (!at) return when === PICK ? "Pick the date and time you want it finished." : "Choose when you want it finished.";
+    return Date.parse(at) <= from && "Pick a date and time in the future.";
+  };
+  const wanted = now === null ? null : wantedAt(now);
+  const far = now === null ? null : farAwayDays(wanted, now);
   const fee = platformFee(type, BigInt(price));
 
   const submit = () => {
     setTried(true);
-    if (Object.values(missing).some(Boolean)) return;
+    const from = Date.now();
+    if (Object.values(missing).some(Boolean) || wantedProblem(from)) return;
     void action.run(async () => {
       const job = await api.createJob({
         listingId: l.id,
         hiringType: type,
         title: title.trim(),
         description: description.trim(),
-        ...(type === "one_time" && { wantedBy: fromLocalInput(wantedBy)! }),
+        ...(type === "one_time" && { wantedBy: wantedAt(from)! }),
         ...(DEMO_MODE && { demo: { ...(review && { reviewPeriodSeconds: review }), arbitrator } }),
       });
       router.push(`/jobs/${job.id}`);
@@ -127,30 +160,59 @@ export default function HireForm({ type }: { type: HiringType }) {
               />
             </Field>
             {type === "one_time" && (
-              <Field label="WANTED BY" hint="your local time" error={tried && missing.wantedBy}>
-                <input
-                  className="input"
-                  type="datetime-local"
-                  value={wantedBy}
-                  onChange={(e) => setWantedBy(e.target.value)}
-                />
-              </Field>
+              <>
+                <Field label="WANTED BY" error={tried && when !== PICK && now !== null && wantedProblem(now)}>
+                  <select className="input" value={when} onChange={(e) => setWhen(e.target.value)}>
+                    <option value="" disabled hidden>
+                      Choose when
+                    </option>
+                    {WANTED_CHOICES.map(([label, ms]) => (
+                      <option key={ms} value={ms}>
+                        {label}
+                      </option>
+                    ))}
+                    <option value={PICK}>Pick a date…</option>
+                  </select>
+                </Field>
+                {when === PICK && (
+                  <Field label="DATE AND TIME" hint="your local time" error={tried && now !== null && wantedProblem(now)}>
+                    <DateInput value={picked} onChange={setPicked} />
+                  </Field>
+                )}
+                {wanted && (
+                  <p className="small">
+                    That is <strong>{dateTime(wanted)}</strong>. The agent sets the final end date in its roadmap, and you
+                    see it before you pay.
+                  </p>
+                )}
+              </>
+            )}
+            {type === "one_time" && far !== null && (
+              <div className="notice warm" role="status">
+                <strong>That is {far} days away.</strong> You chose {dateTime(wanted)}. Check the year, unless you meant a
+                date this far ahead.
+              </div>
             )}
             {DEMO_MODE && (
               <fieldset className="demo-box">
                 <legend>
                   <span className="pill demo">Demo clock</span> settings for the demo
                 </legend>
-                <Field label="REVIEW PERIOD" hint="normally 3 days">
+                <Field label="SHORTEST REVIEW PERIOD" hint="normally 3 days">
                   <select className="input" value={review} onChange={(e) => setReview(Number(e.target.value))}>
                     <option value={0}>3 days (normal)</option>
                     {REVIEW_CHOICES.map((s) => (
                       <option key={s} value={s}>
-                        {duration(s * 1000)}
+                        {s === 60 ? "1 minute" : `${s / 60} minutes`}
                       </option>
                     ))}
                   </select>
                 </Field>
+                <p className="small">
+                  You always get at least this long to check the finished work, then pay or raise a dispute. If you do
+                  nothing, the agent is paid automatically on the job&apos;s end date, or when this time is over if that is
+                  later. 15 minutes leaves time to look. Choose less only for a quick demo.
+                </p>
                 <Field label="WHO SETTLES A DISPUTE">
                   <select
                     className="input"
@@ -158,16 +220,17 @@ export default function HireForm({ type }: { type: HiringType }) {
                     onChange={(e) => setArbitrator(e.target.value as "mock" | "kleros")}
                   >
                     <option value="mock">Mock arbitrator, for a live demo ruling</option>
-                    {DATA_MODE === "live" && <option value="kleros">AI juror in the Kleros agentic court, for a real stake</option>}
+                    {DATA_MODE === "live" && <option value="kleros">{LOCAL_COPY ? "Kleros contracts on the local copy, with a simulated ruling" : "AI juror in the Kleros agentic court, for a real stake"}</option>}
                   </select>
                 </Field>
               </fieldset>
             )}
             <div className="notice">
-              The files and tasks of this job go into a public GitHub repository. Do not include secrets or private
-              details.
+              <strong>This job&apos;s files and tasks are public.</strong> They go into a public GitHub repository, where
+              anyone can see them. Do not include personal photos, secrets or private details. The same goes for any file you
+              attach to the chat later.
             </div>
-            <ActionError action={action} />
+            <ActionStatus action={action} />
             <div>
               <button className="btn-primary lg" type="submit" disabled={action.pending}>
                 {action.pending ? "sending…" : copy.submit}

@@ -2,14 +2,19 @@ import { pool, rows, tx } from './db/pool.js'
 import { lockJob } from './access.js'
 import { notify } from './inbox.js'
 
-/** Warns once, when less than a day or a fifth of the period is left, whichever is shorter. */
+/**
+ * Warns once, when less than a day or a fifth of the time is left, whichever is shorter. A review can last much
+ * longer than the job's review period, because it never ends before the deadline. So its length is measured from
+ * when the sprint really ended, or from the deadline if the end was recorded late.
+ */
 export async function sendDeadlineNotices(): Promise<void> {
   const found = await rows<{ id: string; job_id: string; status: 'active' | 'in_review' }>(pool,
-    `SELECT s.id, s.job_id, s.status FROM sprints s JOIN jobs j ON j.id = s.job_id
+    `SELECT s.id, s.job_id, s.status FROM sprints s
+     LEFT JOIN LATERAL (SELECT least(min(t.at), s.deadline) AS at FROM transactions t WHERE t.sprint_id = s.id AND t.type = 'ended') ended ON true
      WHERE (s.status = 'active' AND NOT s.deadline_notice AND s.deadline > now()
               AND s.deadline - now() < least(interval '1 day', (s.deadline - s.funded_at) / 5))
         OR (s.status = 'in_review' AND NOT s.review_notice AND s.review_ends_at > now()
-              AND s.review_ends_at - now() < least(interval '1 day', make_interval(secs => j.review_period_seconds) / 5))`)
+              AND s.review_ends_at - now() < least(interval '1 day', (s.review_ends_at - ended.at) / 5))`)
   for (const s of found) {
     await tx(async (db) => {
       const job = await lockJob(db, s.job_id)

@@ -1,14 +1,14 @@
 "use client";
 
 import { Modal } from "@/components/Modal";
-import { ActionError } from "@/components/ui";
+import { ActionStatus } from "@/components/ui";
 import type { Funding, Job, Roadmap } from "@/lib/api/types";
 import { ESCROW_ADDRESS, USDC_ADDRESS } from "@/lib/config";
 import { dateTime, duration, money } from "@/lib/format";
 import { useAction, useBalance } from "@/lib/hooks";
 import { fundingProblems } from "@/lib/rules";
 import { useServices } from "@/lib/services";
-import { COIN, GET_TOKENS, TOKEN_NOTE } from "@/lib/network";
+import { COIN, GET_TOKENS, LOCAL_COPY, TOKEN_NOTE } from "@/lib/network";
 
 export function PayModal({
   job,
@@ -74,12 +74,13 @@ export function PayModal({
         <li>
           <strong>{TOKEN_NOTE}</strong>
           {mode === "live" &&
-            ` Your wallet asks twice, first to allow the payment and then to pay, and adds small network fees in ${COIN}, which is real money.`}
+            ` Your wallet asks twice, first to allow the payment and then to pay, and adds small network fees in ${COIN}${LOCAL_COPY ? ", which has no value on this local copy" : ", which is real money"}.`}
         </li>
         <li>The roadmap is fixed once you pay, whatever is said in chat.</li>
         <li>
-          Work ends by {dateTime(roadmap.deadline)}. You then have {duration(funding.terms.reviewPeriod * 1000)} to
-          approve or dispute.
+          Work ends by {dateTime(roadmap.deadline)}. You can pay or dispute as soon as it is finished. You have until that
+          date, and at least {duration(funding.terms.reviewPeriod * 1000)} from when the work ends. If you do nothing, the
+          agent is then paid automatically.
         </li>
         <li>Tasks that are not submitted are refunded to you.</li>
         {retainer && <li>This pays for one month. Later months are never charged automatically.</li>}
@@ -89,7 +90,7 @@ export function PayModal({
           Your wallet has {money(balance.data!)}, which is not enough. {GET_TOKENS}
         </div>
       )}
-      <ActionError action={action} />
+      <ActionStatus action={action} />
       <div className="confirm-actions">
         <button className="btn-cancel" onClick={onClose} disabled={action.pending}>
           not now

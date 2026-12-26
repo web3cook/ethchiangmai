@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { ActionError, Field, OutLink } from "@/components/ui";
+import { ActionStatus, Field, OutLink } from "@/components/ui";
 import type { Evidence, Job, Sprint, Task } from "@/lib/api/types";
 import { dateTime, money, sameAddress, shortAddress, shortTime } from "@/lib/format";
 import { useAction } from "@/lib/hooks";
-import { EVIDENCE_LABEL, TASK_LABEL, type Role } from "@/lib/rules";
+import { EVIDENCE_LABEL, TASK_LABEL, taskLabel, type Role } from "@/lib/rules";
 import { useServices } from "@/lib/services";
 import { EvidenceModal } from "./EvidenceModal";
 
@@ -46,6 +46,8 @@ function TaskRow({ job, sprint, task, role }: { job: Job; sprint: Sprint; task: 
   const [submitting, setSubmitting] = useState(false);
   const [rework, setRework] = useState<string | null>(null);
   const running = sprint.status === "active";
+  const canChange = running || sprint.status === "in_review";
+  const label = taskLabel(sprint, task);
   const statusChanges = task.history.filter((h) => h.change === "status");
   const last = statusChanges.at(-1);
   const wasSentBack = task.isSubmitted && task.status === "in_progress";
@@ -54,11 +56,11 @@ function TaskRow({ job, sprint, task, role }: { job: Job; sprint: Sprint; task: 
   return (
     <li className="task">
       <div className="task-head">
-        <span className={`task-status ${task.status}`}>{TASK_LABEL[task.status]}</span>
+        <span className={`task-status ${label === TASK_LABEL[task.status] ? task.status : label === "Paid" ? "done" : ""}`}>{label}</span>
         <button className="task-name" onClick={() => setOpen(!open)} aria-expanded={expanded}>
           {task.title}
         </button>
-        {task.isOverdue && <span className="pill bad">Overdue</span>}
+        {task.isOverdue && canChange && <span className="pill bad">Overdue</span>}
         <span className="task-cost">{money(task.cost)}</span>
       </div>
       <div className="task-meta">
@@ -68,7 +70,7 @@ function TaskRow({ job, sprint, task, role }: { job: Job; sprint: Sprint; task: 
           <select
             className="inline-select"
             value={sameAddress(task.assignee, job.user.address) ? job.user.address : job.agent.address}
-            disabled={action.pending || !["active", "in_review"].includes(sprint.status)}
+            disabled={action.pending || !canChange}
             onChange={(e) => {
               const assignee = e.target.value;
               void action.run(async () => void (await api.updateTask(task.id, { assignee })));
@@ -113,7 +115,7 @@ function TaskRow({ job, sprint, task, role }: { job: Job; sprint: Sprint; task: 
         </div>
       )}
 
-      {wasSentBack && (
+      {wasSentBack && canChange && (
         <div className="notice">
           {role === "user" ? "You asked for rework." : `Rework requested: “${last?.comment ?? ""}”.`} This task still
           counts as submitted.{" "}
@@ -147,22 +149,20 @@ function TaskRow({ job, sprint, task, role }: { job: Job; sprint: Sprint; task: 
             {task.isSubmitted ? "replace evidence" : "submit with evidence"}
           </button>
         )}
-        {role === "user" && task.status === "in_review" && rework === null && ["active", "in_review"].includes(sprint.status) && (
+        {role === "user" && task.status === "in_review" && rework === null && running && (
           <>
             <button
               className="btn-ghost"
               disabled={action.pending}
               onClick={() =>
-                action.run(async () => void (await api.updateTask(task.id, { status: "done" })), "Marked done. No payment was released")
+                action.run(async () => void (await api.updateTask(task.id, { status: "done" })), "Marked done. Nothing was paid yet")
               }
             >
-              mark done
+              mark task done, without paying yet
             </button>
-            {running && (
-              <button className="btn-quiet" onClick={() => setRework("")}>
-                ask for rework
-              </button>
-            )}
+            <button className="btn-quiet" onClick={() => setRework("")}>
+              ask for rework
+            </button>
           </>
         )}
         {rework !== null && (
@@ -183,7 +183,7 @@ function TaskRow({ job, sprint, task, role }: { job: Job; sprint: Sprint; task: 
           </>
         )}
       </div>
-      <ActionError action={action} />
+      <ActionStatus action={action} />
       {submitting && <EvidenceModal job={job} sprint={sprint} task={task} onClose={() => setSubmitting(false)} />}
     </li>
   );
@@ -192,13 +192,14 @@ function TaskRow({ job, sprint, task, role }: { job: Job; sprint: Sprint; task: 
 export function Tracker({ job, sprint, role }: { job: Job; sprint: Sprint; role: Role }) {
   const { api } = useServices();
   const retry = useAction();
-  const count = (s: Task["status"]) => sprint.tasks.filter((t) => t.status === s).length;
+  const labels = sprint.tasks.map((t) => taskLabel(sprint, t));
+  const shown = sprint.status === "active" ? Object.values(TASK_LABEL) : [...new Set(labels)];
   return (
-    <section className="panel">
+    <section className="panel" id="tasks">
       <div className="panel-head">
         <h2 className="panel-title">Task tracker</h2>
         <span className="small">
-          {(Object.keys(TASK_LABEL) as Task["status"][]).map((s) => `${count(s)} ${TASK_LABEL[s].toLowerCase()}`).join(" · ")}
+          {shown.map((s) => `${labels.filter((l) => l === s).length} ${s.toLowerCase()}`).join(" · ")}
         </span>
       </div>
       {sprint.issuesStatus === "creating" && <div className="small">Creating the GitHub issues…</div>}
@@ -212,7 +213,7 @@ export function Tracker({ job, sprint, role }: { job: Job; sprint: Sprint; role:
           >
             {retry.pending ? "trying…" : "try again"}
           </button>
-          <ActionError action={retry} />
+          <ActionStatus action={retry} />
         </div>
       )}
       <ul className="tasks">
@@ -220,7 +221,15 @@ export function Tracker({ job, sprint, role }: { job: Job; sprint: Sprint; role:
           <TaskRow key={t.id} job={job} sprint={sprint} task={t} role={role} />
         ))}
       </ul>
-      <p className="small">Marking a task done or merging its pull request never releases money.</p>
+      {["active", "in_review"].includes(sprint.status) && (
+        <p className="small">
+          {sprint.status === "active"
+            ? "Marking a task done or merging its pull request never releases money. The payment comes once, after all the work."
+            : role === "user"
+              ? "To finish the job and pay, use “mark as done and pay” at the top of this page."
+              : "You are paid for all submitted tasks at once."}
+        </p>
+      )}
     </section>
   );
 }

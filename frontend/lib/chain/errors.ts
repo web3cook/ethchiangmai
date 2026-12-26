@@ -1,5 +1,5 @@
 import { BaseError, ContractFunctionRevertedError, InsufficientFundsError, UserRejectedRequestError } from "viem";
-import { COIN, NETWORK_NAME, TOP_UP } from "@/lib/network";
+import { COIN, NETWORK_NAME, topUp } from "@/lib/network";
 
 const REVERTS: Record<string, string> = {
   UnknownSprint: "The contract does not know this sprint. Reload the page and try again.",
@@ -27,9 +27,12 @@ const REVERTS: Record<string, string> = {
   TransferFailed: "The money could not be sent. Try again with a normal wallet.",
 };
 
+export const isDeclined = (e: unknown): boolean =>
+  e instanceof BaseError && !!e.walk((x) => x instanceof UserRejectedRequestError);
+
 export function explainError(e: unknown): string {
   if (e instanceof BaseError) {
-    if (e.walk((x) => x instanceof UserRejectedRequestError))
+    if (isDeclined(e))
       return "You declined this in your wallet. Nothing was sent.";
     const revert = e.walk((x) => x instanceof ContractFunctionRevertedError);
     if (revert instanceof ContractFunctionRevertedError) {
@@ -37,7 +40,7 @@ export function explainError(e: unknown): string {
       return REVERTS[name] ?? `The contract refused this. ${revert.shortMessage}`;
     }
     if (e.walk((x) => x instanceof InsufficientFundsError))
-      return `Your wallet does not have enough ${COIN} on ${NETWORK_NAME} for this and the network fee. ${TOP_UP}`;
+      return `Your wallet does not have enough ${COIN} on ${NETWORK_NAME} for this and the network fee. ${topUp()}`;
     return `The transaction failed. ${e.shortMessage}`;
   }
   return e instanceof Error ? e.message : "Something went wrong. Try again.";

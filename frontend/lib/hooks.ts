@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useToast } from "@/components/Toast";
 import type { ListingFilter } from "@/lib/api/api";
-import { STEP_LABEL, type Chain, type OnStep, type TxStep } from "@/lib/chain/chain";
+import { STEPS, type Chain, type OnStep, type TxStep } from "@/lib/chain/chain";
 import { explainError } from "@/lib/chain/errors";
 import { useServices } from "@/lib/services";
 
@@ -141,13 +141,13 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export interface ActionTools {
   chain: Chain;
   on: OnStep;
-  /** Shows "Confirming" until the backend has seen the contract event. */
+  /** Shows that the page is updating until the backend has seen the contract event. */
   untilSeen: (check: () => Promise<boolean>) => Promise<void>;
 }
 
 /**
  * Runs one user action: it blocks a second click, says what is happening,
- * explains any failure, and refreshes the screen afterwards.
+ * explains any failure, and stays busy until the screen shows the new state.
  */
 export function useAction() {
   const { chain } = useServices();
@@ -165,6 +165,7 @@ export function useAction() {
       setPending(true);
       setError(null);
       try {
+        let onchain = false;
         const missing = new Proxy({} as Chain, {
           get: () => {
             throw new Error("Connect a wallet first.");
@@ -172,9 +173,12 @@ export function useAction() {
         });
         await work({
           chain: chain ?? missing,
-          on: setStep,
+          on: (next) => {
+            onchain = true;
+            setStep(next);
+          },
           untilSeen: async (check) => {
-            setStep("confirming");
+            setStep("syncing");
             for (let i = 0; i < 45; i++) {
               if (await check().catch(() => false)) return;
               await wait(2000);
@@ -184,21 +188,24 @@ export function useAction() {
             );
           },
         });
+        if (onchain) setStep("syncing");
+        // A slow refresh must not keep the button blocked.
+        await Promise.race([queryClient.invalidateQueries(), wait(8_000)]);
         if (done) toast(done);
         return true;
       } catch (e) {
         setError(explainError(e));
+        void queryClient.invalidateQueries();
         return false;
       } finally {
         busy.current = false;
         setPending(false);
         setStep(null);
-        await queryClient.invalidateQueries();
       }
     },
     [chain, queryClient, toast],
   );
 
-  return { run, pending, error, clear: () => setError(null), label: step ? STEP_LABEL[step] : "Working…" };
+  return { run, pending, error, clear: () => setError(null), step, label: step ? STEPS[step].label : "Working…" };
 }
 export type Action = ReturnType<typeof useAction>;

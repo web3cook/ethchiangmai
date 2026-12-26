@@ -24,7 +24,7 @@ import type {
   Sprint,
   Task,
 } from "@/lib/api/types";
-import type { Chain } from "@/lib/chain/chain";
+import type { Chain, OnStep, TxStep } from "@/lib/chain/chain";
 import { coin, money, sameAddress, shortAddress } from "@/lib/format";
 import { ApiError, awardToAgent, isFinal, isPreFunding, platformFee, roadmapProblems, sumCosts } from "@/lib/rules";
 import { GET_TOKENS, TOKEN_GIFT } from "@/lib/network";
@@ -515,7 +515,8 @@ export class Simulator {
       return;
     }
     sprint.status = "in_review";
-    sprint.reviewEndsAt = this.iso(from + sprint.reviewPeriod * 1000);
+    // As in the contract: finishing early never shortens the user's time to check the work.
+    sprint.reviewEndsAt = this.iso(Math.max(from + sprint.reviewPeriod * 1000, Date.parse(sprint.deadline!)));
     this.notify([job.user.address, job.agent.address], "sprint.review_started", ids);
   }
 
@@ -766,7 +767,10 @@ export class Simulator {
   private botRoadmap(job: State["jobs"][number], style: "good" | "quits"): RoadmapInput {
     const price = BigInt(this.find(this.s.listings, job.listingId, "listing").guidePrices[job.hiringType] ?? "100000000");
     const month = this.s.sprints.filter((x) => x.jobId === job.id && x.status !== "cancelled" && x.onchainId).length + 1;
-    const deadline = this.now() + 2 * DAY;
+    // Like the real demo agents: due when the user asked, but never sooner than 30 minutes from now.
+    const wanted = job.wantedBy ? Date.parse(job.wantedBy) : this.now() + 2 * DAY;
+    const deadline = Math.max(wanted, this.now() + 30 * 60_000);
+    const fundBy = Math.min(this.now() + DAY, (this.now() + deadline) / 2);
     const plan: [string, string, "pull_request" | "link", bigint][] =
       job.hiringType === "retainer"
         ? [
@@ -786,12 +790,12 @@ export class Simulator {
           ? "All three tasks are delivered. This simulated agent will quit before the last one."
           : "Every task meets its acceptance criterion.",
       deadline: this.iso(deadline),
-      fundBy: this.iso(this.now() + DAY),
+      fundBy: this.iso(fundBy),
       tasks: plan.map(([title, acceptanceCriterion, evidenceType, share], i) => ({
         title,
         acceptanceCriterion,
         evidenceType,
-        dueDate: this.iso(deadline - (plan.length - 1 - i) * (DAY / 4)),
+        dueDate: this.iso(fundBy + ((deadline - fundBy) * (i + 1)) / plan.length),
         cost: ((price * share) / 100n).toString(),
       })),
     };
@@ -1129,11 +1133,14 @@ export class Simulator {
 
   chain(me: Address): Chain {
     const pause = () => new Promise((r) => setTimeout(r, this.walletDelay));
-    const send = async (on: (s: "signing" | "confirming") => void, work: () => void) => {
-      on("signing");
-      await pause();
-      on("confirming");
-      await pause();
+    const steps = async (on: OnStep, ...names: TxStep[]) => {
+      for (const name of names) {
+        on(name);
+        await pause();
+      }
+    };
+    const send = async (on: OnStep, work: () => void) => {
+      await steps(on, "signing", "confirming");
       this.run(work);
     };
     return {
@@ -1155,7 +1162,11 @@ export class Simulator {
           sprint.touchedAt = this.now();
           this.notify([roadmap.terms.user], "roadmap.cancelled", { jobId: roadmap.jobId, roadmapId: roadmap.id });
         }),
-      fund: (funding, on) => send(on, () => this.fund(me, funding)),
+      // The real app needs two transactions here, so the simulation shows both.
+      fund: async (funding, on) => {
+        await steps(on, "allowing", "allowSent", "between", "paying", "paySent");
+        this.run(() => this.fund(me, funding));
+      },
       submitTask: (id, index, evidenceHash, on) => send(on, () => this.submitTask(me, id, index, evidenceHash)),
       quit: (id, on) =>
         send(on, () => {

@@ -1,8 +1,9 @@
 "use client";
 
+import { LOCAL_COPY } from "@/lib/network";
 import { useState } from "react";
 import { Modal } from "@/components/Modal";
-import { ActionError, OutLink, StatusTag } from "@/components/ui";
+import { ActionStatus, OutLink, StatusTag } from "@/components/ui";
 import type { Job, Roadmap, Sprint } from "@/lib/api/types";
 import { money, shortTime } from "@/lib/format";
 import { useAction } from "@/lib/hooks";
@@ -47,7 +48,7 @@ export function MoneyPanel({ job, sprint }: { job: Job; sprint: Sprint }) {
           <ul>
             {sprint.transactions.map((t, i) => (
               <li key={`${t.hash}${i}`}>
-                {shortTime(t.at)} · <OutLink url={t.url}>{TX_LABEL[t.type]}</OutLink>
+                {shortTime(t.at)} · {LOCAL_COPY ? TX_LABEL[t.type] : <OutLink url={t.url}>{TX_LABEL[t.type]}</OutLink>}
               </li>
             ))}
           </ul>
@@ -55,7 +56,7 @@ export function MoneyPanel({ job, sprint }: { job: Job; sprint: Sprint }) {
       )}
       {sprint.transactions[0] && (
         <div className="small">
-          <OutLink url={sprint.transactions.at(-1)!.url}>Latest transaction</OutLink>
+          {!LOCAL_COPY && <OutLink url={sprint.transactions.at(-1)!.url}>Latest transaction</OutLink>}
         </div>
       )}
     </section>
@@ -142,7 +143,7 @@ export function SubscriptionPanel({
           </div>
         </>
       )}
-      {!ending && <ActionError action={action} />}
+      {!ending && <ActionStatus action={action} />}
       {ending && (
         <Modal title="End this subscription?" onClose={() => setEnding(false)} locked={action.pending}>
           <p className="modal-text">
@@ -155,7 +156,7 @@ export function SubscriptionPanel({
               Your wallet then asks for one transaction, to cancel the offer you signed so nobody can pay for it.
             </p>
           )}
-          <ActionError action={action} />
+          <ActionStatus action={action} />
           <div className="confirm-actions">
             <button className="btn-cancel" onClick={() => setEnding(false)} disabled={action.pending}>
               keep it

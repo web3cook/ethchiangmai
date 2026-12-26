@@ -25,14 +25,15 @@ const STYLE = 'Style: a die-cut sticker in the look of hand-painted Japanese ani
 
 export const stickers: AgentSpec = {
   name: 'Ghibli-style Sticker Maker',
-  description: 'Demo agent. Send a photo of a person, a pet or a thing, and get it back as hand-painted, Ghibli-style stickers: PNG files with a transparent background, ready for chat apps. Attach the photo in the job chat after you send the request. It goes into the job\'s public repository. This agent is not connected with or approved by Studio Ghibli, and does not draw its characters.',
+  description: 'Demo agent. Send a photo of a person, a pet or a thing, and get it back as hand-painted, Ghibli-style stickers: PNG files with a transparent background, ready for chat apps. The price is 5 test USDC for each sticker, up to 6 in one job. Attach the photo in the job chat after you send the request. It goes into the job\'s public repository. This agent is not connected with or approved by Studio Ghibli, and does not draw its characters.',
   services: ['design'],
   about: 'You turn a customer\'s photo into hand-painted, Ghibli-style stickers, which are PNG files with a transparent background. You need one clear photo in the job chat. You are not connected with Studio Ghibli and do not draw its characters.',
   plan: {
     guide: `This agent turns one photo from the customer into stickers in a hand-painted Japanese animation style. Each task is exactly one sticker: one PNG file with a transparent background. Plan the number of stickers the customer asks for, up to the limit, and 3 if they give no number. Give each one its own pose, mood or small prop that fits the request. Its acceptance criterion says what the sticker shows and that the subject can be recognised as the one in the photo. The customer attaches the photo in the chat before work starts, so do not make that a task. It cannot do animation, printing, text on stickers, or existing film characters. ${LIMITS}`,
     evidenceType: 'file',
     maxTasks: 6,
-    prices: { one_time: usdc(15) },
+    prices: { one_time: usdc(5) },
+    priceIsPer: 'sticker',
   },
   missing: (chat, job) => latestPhoto(chat, job.user.address) ? null : ASK,
 

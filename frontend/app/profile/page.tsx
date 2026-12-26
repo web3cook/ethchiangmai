@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ActionError, ErrorState, Field, LoadingState, PageHead, SignedIn } from "@/components/ui";
+import { ActionStatus, ErrorState, Field, LoadingState, PageHead, SignedIn } from "@/components/ui";
 import type { Party, PartyKind } from "@/lib/api/types";
 import { useAction, useMe } from "@/lib/hooks";
 import { useServices } from "@/lib/services";
@@ -29,7 +29,7 @@ function ProfileForm({ me }: { me: Party }) {
         </select>
       </Field>
       <p className="small mono">{me.address}</p>
-      <ActionError action={action} />
+      <ActionStatus action={action} />
       <div>
         <button className="btn-primary" disabled={action.pending || !name.trim()}>
           {action.pending ? "saving…" : "save"}

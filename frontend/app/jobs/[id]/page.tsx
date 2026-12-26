@@ -11,11 +11,11 @@ import { RoadmapView } from "@/components/job/RoadmapView";
 import { MoneyPanel, SubscriptionPanel } from "@/components/job/SidePanels";
 import { SprintPanel } from "@/components/job/SprintPanel";
 import { Tracker } from "@/components/job/Tracker";
-import { ActionError, ErrorState, KindTag, LoadingState, OutLink, SignedIn, StatusTag } from "@/components/ui";
+import { ActionStatus, ErrorState, KindTag, LoadingState, OutLink, SignedIn, StatusTag } from "@/components/ui";
 import type { Job, Roadmap, Sprint } from "@/lib/api/types";
-import { dateTime } from "@/lib/format";
-import { useAction, useJob, useRoadmaps, useSprint } from "@/lib/hooks";
-import { CLOSED_LABEL, isPreFunding, roleIn, stepsFor, type Role } from "@/lib/rules";
+import { dateTime, sameAddress } from "@/lib/format";
+import { useAction, useJob, useMessages, useRoadmaps, useSprint } from "@/lib/hooks";
+import { CLOSED_LABEL, isPreFunding, roleIn, stepsFor, type Role, versionInSprint } from "@/lib/rules";
 import { useServices } from "@/lib/services";
 
 export default function JobPage() {
@@ -37,9 +37,26 @@ function JobLoader() {
   return <JobView key={job.data.id} job={job.data} role={role} />;
 }
 
-/** The API counts versions over the whole job. Within one month, start again at 1. `history` is newest first. */
-const versionInSprint = (roadmap: Roadmap, history: Roadmap[]) =>
-  history.length - history.findIndex((r) => r.id === roadmap.id);
+/** Before a month is planned, the agent may ask for details in the chat, and it waits for the answer. */
+function QuestionsHint({ job }: { job: Job }) {
+  const messages = useMessages(job.conversationId);
+  const last = messages.data?.at(-1);
+  // The chat can be older than this job, so only messages since the request count.
+  const wrote = !!last && sameAddress(last.sender, job.agent.address) && Date.parse(last.createdAt) >= Date.parse(job.createdAt);
+  return (
+    <div className={`notice${wrote ? " warm" : ""}`} role="status">
+      {wrote ? (
+        <>
+          <strong>{job.agent.displayName} wrote to you.</strong> Read it and answer in the chat, because the agent may need
+          your answer before it can plan the month.
+        </>
+      ) : (
+        "Check the chat: the agent may have questions before it plans the month."
+      )}{" "}
+      <a className="text-link" href="#chat">Go to the chat</a>
+    </div>
+  );
+}
 
 /** Before payment: the request, the roadmap and the decision on it. */
 function PlanPanel({
@@ -81,6 +98,7 @@ function PlanPanel({
           dates and costs. Nothing is charged yet.
         </p>
       )}
+      {!live && role === "user" && retainer && <QuestionsHint job={job} />}
       {!live && role === "agent" && (
         <>
           <p>
@@ -150,12 +168,13 @@ function PlanPanel({
           </button>
         </div>
       )}
-      <ActionError action={action} />
+      <ActionStatus action={action} />
     </section>
   );
 }
 
 function JobView({ job, role }: { job: Job; role: Role }) {
+  const { mode } = useServices();
   const retainer = job.hiringType === "retainer";
   const [chosen, setChosen] = useState<string | null>(null);
   const [planning, setPlanning] = useState(false);
@@ -168,6 +187,9 @@ function JobView({ job, role }: { job: Job; role: Role }) {
   const history = all.filter((r) => r.sprintId === current.id && r.status !== "unsigned");
   const roadmap = history.find((r) => r.id === sprint.data?.roadmapId) ?? history[0];
   const s = sprint.data;
+  // The simulated agents do not read the chat, so this is only for the real ones.
+  const early =
+    mode === "live" && retainer && role === "user" && job.agent.kind === "ai_agent" && s?.status === "active" && s.tasks.some((t) => !t.isSubmitted);
 
   return (
     <div>
@@ -193,7 +215,7 @@ function JobView({ job, role }: { job: Job; role: Role }) {
         <div className="tag-row">
           {job.user.kind === "ai_agent" && <span className="pill ai">Hired by an AI agent</span>}
           {job.isDemoClock && (
-            <span className="pill demo" title="The review period is shorter than the normal 3 days">
+            <span className="pill demo" title="The shortest review period is less than the normal 3 days">
               Demo clock
             </span>
           )}
@@ -304,8 +326,14 @@ function JobView({ job, role }: { job: Job; role: Role }) {
             />
           )}
           {s && !isPreFunding(s.status) && s.status !== "cancelled" && <MoneyPanel job={job} sprint={s} />}
-          <section className="panel">
+          <section className="panel" id="chat">
             <h2 className="panel-title">Chat</h2>
+            {early && (
+              <p className="small">
+                Want to see the next task sooner? Ask here. This app&apos;s demo agents hand in the next task early when you
+                write “deliver now”, one task for each message.
+              </p>
+            )}
             <Chat conversation={{ id: job.conversationId, user: job.user, agent: job.agent }} job={job} />
           </section>
           <section className="panel">
@@ -342,7 +370,7 @@ function RepositoryRetry({ sprintId }: { sprintId: string }) {
           {action.pending ? "trying…" : "try again"}
         </button>
       </div>
-      <ActionError action={action} />
+      <ActionStatus action={action} />
     </div>
   );
 }

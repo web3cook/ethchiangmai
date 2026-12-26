@@ -39,6 +39,8 @@ export class Fake {
   tamper: ((r: Api['Roadmap']) => void) | undefined
   gas = 10n ** 18n
   stake = 10n ** 16n
+  /** How many times ending a sprint fails before it works. */
+  quitFails = 0
 
   async start(): Promise<void> {
     this.server = createServer((req, res) => {
@@ -230,6 +232,7 @@ export class Fake {
     s.api.onchainId = String(++counter)
     s.api.deadline = r.deadline
     s.api.amounts.jobCost = r.jobCost
+    s.api.transactions = [{ type: 'funded', hash: ZERO, url: 'https://example.test/tx', at: new Date().toISOString() }]
     s.chain = { ...s.chain, status: 1, roadmapHash: r.terms.roadmapHash as Hex, deadline: BigInt(r.terms.deadline) }
     s.hashes = r.tasks.map(() => ZERO)
     s.api.tasks = r.tasks.map((t, index) => ({ ...t, id: newId(), sprintId: s.api.id, index, status: 'todo', isOverdue: false, isSubmitted: false, assignee: job.agent.address, issueUrl: null, evidence: null, history: [] }))
@@ -285,7 +288,10 @@ export class Fake {
         if (!s.hashes.includes(ZERO)) end(s)
       }),
       cancelTerms: (n) => did(`cancel ${n}`, () => this.used.add(String(n))),
-      quit: (id) => did('quit', () => end(this.byChain(id))),
+      quit: async (id) => {
+        if (this.quitFails-- > 0) throw new Error('quit failed')
+        return did('quit', () => end(this.byChain(id)))
+      },
       release: () => did('release'),
       withdraw: () => did('withdraw'),
       acceptSplit: () => did('accept'),
@@ -307,7 +313,16 @@ export class FakeModel implements Model {
     this.asked.push({ system, content: all })
     return all
   }
-  json: Model['json'] = async (system, content, schema) => schema.parse(this.answers.json(system, this.note(system, content)))
+  json: Model['json'] = async (system, content, schema) => {
+    const all = this.note(system, content)
+    if (system.includes('You check a draft')) return schema.parse(this.check(all))
+    if (system.startsWith('Before planning')) return schema.parse(this.clarify(all))
+    return schema.parse(this.answers.json(system, all))
+  }
+  /** What the agent wants to know before it plans a month. */
+  clarify: (content: string) => { ready: boolean; message: string } = () => ({ ready: true, message: '' })
+  /** What the agent finds when it checks its own draft. */
+  check: (content: string) => { ok: boolean; problem: string } = () => ({ ok: true, problem: '' })
   text: Model['text'] = async (system, content) => this.answers.text(system, this.note(system, content))
   run: Model['run'] = async (system, content, tools, turns) => { this.note(system, content); return this.answers.run!(system, content, tools, turns) }
 }

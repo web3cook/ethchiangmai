@@ -40,8 +40,9 @@ GNOSIS_RPC_URL=https://rpc.gnosischain.com forge test --match-contract KlerosFor
 - A split is how much of the submitted amount goes to the agent. The user gets the rest.
 - The last second of a deadline, review period or reply period still counts as in time.
 - A sprint whose deadline has passed stays `Active` until someone calls `endSprint`. Until then `approvePayment`, `raiseDispute` and `release` fail with `WrongStatus`. Anyone can call `endSprint`.
+- The review ends at the later of the deadline and the sprint's end plus `reviewPeriod`. Finishing or quitting early never brings the automatic payment forward, but the user can approve at any time.
 - The user can still call `approvePayment` after the review period, if nobody has called `release` yet.
-- The agent has as long to reply to a dispute as the review period, but at most 24 hours. After that, nothing happens until someone calls `openCaseWithoutReply`. Anyone can.
+- The agent has as long to reply to a dispute as the `reviewPeriod` in the terms, but at most 24 hours. After that, nothing happens until someone calls `openCaseWithoutReply`. Anyone can.
 - `requiredStake` gives the amount to send at each step of a dispute.
 - If the agent never replies, the user's stake pays the juror, even if the user wins.
 - Without a decision, the payment is split 50/50. With one juror, that also happens if the juror does not vote.

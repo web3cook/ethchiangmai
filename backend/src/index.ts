@@ -50,8 +50,9 @@ if (appId && installationId && privateKey) {
   logger.warn('GitHub App is not set up. Repositories, issues and files are unavailable, and jobs say so')
 }
 
-if (config.pinataJwt) services.ipfs = new PinataClient(config.pinataJwt)
+if (config.pinataJwt) services.ipfs = new PinataClient(config.pinataJwt, config.pinataUploadUrl)
 else logger.warn('PINATA_JWT is not set. Evidence for Kleros disputes cannot be published')
+if (config.pinataUploadUrl) logger.warn('PINATA_UPLOAD_URL is set. Evidence goes to that address instead of Pinata, so real Kleros jurors may not be able to read it')
 
 if (config.rpcUrl && config.deployment) {
   const chain = new ChainClient({ rpcUrl: config.rpcUrl, chainId: config.chainId, deployment: config.deployment, keeperKey: config.keeperKey })

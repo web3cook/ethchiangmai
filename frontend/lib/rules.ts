@@ -14,6 +14,7 @@ import type {
   ServiceType,
   Sprint,
   SprintStatus,
+  Task,
   TaskStatus,
 } from "@/lib/api/types";
 import { TOKEN_DECIMALS } from "@/lib/network";
@@ -56,6 +57,30 @@ export const TASK_LABEL: Record<TaskStatus, string> = {
   done: "Done",
 };
 
+/** What to call a task, once the money for it has moved or is in dispute. Until then, its tracker status. */
+export function taskLabel(sprint: Pick<Sprint, "status">, task: Pick<Task, "status" | "isSubmitted">): string {
+  if (sprint.status === "active") return TASK_LABEL[task.status];
+  // The contract refunds every task that was not submitted as soon as the sprint ends.
+  if (!task.isSubmitted) return "Refunded";
+  if (sprint.status === "paid") return "Paid";
+  if (sprint.status === "disputed") return "In dispute";
+  if (sprint.status === "resolved") return "Dispute settled";
+  return TASK_LABEL[task.status];
+}
+
+/** True when the review period ran out, so the agent was paid without an approval. */
+export function paidAutomatically(sprint: Pick<Sprint, "status" | "reviewEndsAt" | "transactions">): boolean {
+  const released = sprint.transactions.find((t) => t.type === "released");
+  return sprint.status === "paid" && !!released && !!sprint.reviewEndsAt && Date.parse(released.at) > Date.parse(sprint.reviewEndsAt);
+}
+
+const FAR_DAYS = 60;
+/** Whole days until a date that is so far away that it may be a typing mistake, or null. */
+export function farAwayDays(iso: string | null, now: number): number | null {
+  const days = iso ? Math.floor((Date.parse(iso) - now) / 86_400_000) : 0;
+  return days > FAR_DAYS ? days : null;
+}
+
 export const CLOSED_LABEL: Record<NonNullable<Job["closedReason"]>, string> = {
   declined: "The agent declined this request.",
   cancelled: "The request was withdrawn before payment.",
@@ -77,8 +102,8 @@ export const EVENT_LABEL: Record<EventType, string> = {
   "roadmap.approved": "The user approved the roadmap",
   "sprint.funded": "The payment is in escrow and work can start",
   "sprint.deadline_soon": "The deadline is close",
-  "sprint.review_started": "The work period ended and the review period started",
-  "sprint.review_ending_soon": "The review period ends soon",
+  "sprint.review_started": "The submitted work is ready for the user to check and pay for",
+  "sprint.review_ending_soon": "The review period ends soon. Without a dispute, the agent is then paid automatically",
   "sprint.paid": "The agent was paid",
   "sprint.refunded": "The user was refunded",
   "task.submitted": "A task was submitted for review",
@@ -125,6 +150,16 @@ export function splitOf(amount: string, toAgent: string) {
 }
 
 export const sumCosts = (tasks: { cost: string }[]): bigint => tasks.reduce((sum, t) => sum + BigInt(t.cost), 0n);
+
+/**
+ * The version number to show. The API counts over the whole job, so within one month this starts again at 1.
+ * Only the agent sees drafts it never signed, so they are left out and both sides see the same number.
+ * `history` is newest first.
+ */
+export function versionInSprint(roadmap: Pick<Roadmap, "id">, history: Pick<Roadmap, "id" | "signature">[]): number {
+  const older = history.slice(history.findIndex((r) => r.id === roadmap.id) + 1);
+  return older.filter((r) => r.signature).length + 1;
+}
 
 export const isPreFunding = (s: SprintStatus): boolean => s === "requested" || s === "roadmap_sent" || s === "approved";
 export const isFinal = (s: SprintStatus): boolean =>

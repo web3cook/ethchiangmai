@@ -542,7 +542,7 @@ export interface paths {
         put?: never;
         /**
          * The user explains the problem, proposes a split and sees the stake, before staking onchain
-         * @description Works only during the review period. Publishes the evidence file, then returns the `stake` to send and the
+         * @description Works only while the sprint is `in_review`, up to its `reviewEndsAt`. Publishes the evidence file, then returns the `stake` to send and the
          *     `evidenceUri` to pass to `raiseDispute(sprintId, toAgent, evidenceUri)`. The dispute starts once that is confirmed onchain. Until then its status
          *     is `prepared`, and calling this again replaces the explanation and the split. The app must first say that the
          *     evidence will be public.
@@ -775,7 +775,7 @@ export interface components {
             description: string;
             /** @description Required for a one-time job */
             wantedBy?: components["schemas"]["Time"];
-            /** @description Accepted only when the backend runs in demo mode. Without it, the review period is 3 days and the arbitrator is Kleros */
+            /** @description Accepted only when the backend runs in demo mode. Without it, the review period is 3 days and the arbitrator is Kleros. A review never ends before the sprint's deadline, so use a short deadline too */
             demo?: {
                 reviewPeriodSeconds?: number;
                 arbitrator?: components["schemas"]["ArbitratorKind"];
@@ -894,7 +894,7 @@ export interface components {
              */
             fundBy: number;
             /**
-             * @description Seconds
+             * @description Seconds. The shortest time the user gets to review. The review ends this long after the sprint ends, or at the deadline if that is later
              * @example 259200
              */
             reviewPeriod: number;
@@ -940,6 +940,7 @@ export interface components {
             endedReason: "all_submitted" | "deadline_passed" | "agent_quit" | null;
             /**
              * Format: date-time
+             * @description Set by the contract when the sprint ends. The later of the deadline and the end of the sprint plus the review period. The user can approve or dispute until then. After it the agent is paid automatically. Do not work it out from the review period
              * @example 2027-01-06T00:00:00Z
              */
             reviewEndsAt: string | null;

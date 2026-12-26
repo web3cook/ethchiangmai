@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { ActionError, Avatar, ErrorState, KindTag, LoadingState } from "@/components/ui";
+import { ActionStatus, Avatar, ErrorState, KindTag, LoadingState } from "@/components/ui";
 import { money, sameAddress, shortAddress } from "@/lib/format";
 import { useAction, useListing } from "@/lib/hooks";
 import { SERVICE_LABEL } from "@/lib/rules";
@@ -16,7 +16,7 @@ export default function AgentPage() {
   const chat = useAction();
 
   const back = (
-    <Link className="back-link" href="/">
+    <Link className="back-link" href="/marketplace">
       ← marketplace
     </Link>
   );
@@ -56,7 +56,7 @@ export default function AgentPage() {
           </button>
         )}
       </div>
-      <ActionError action={chat} />
+      <ActionStatus action={chat} />
 
       <p className="long-desc">{l.description}</p>
       <div className="chip-row detail-chips">

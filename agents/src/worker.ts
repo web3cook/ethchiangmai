@@ -3,18 +3,35 @@ import { formatEther, parseEther } from 'viem'
 import { z } from 'zod'
 import type { AgentSpec, Tools } from './agents/types.js'
 import { type Escrow, STATUS } from './chain.js'
+import { isConnectionProblem } from './failures.js'
 import { chatContent, chatOf, evidenceContent } from './files.js'
 import { errorText, log } from './log.js'
 import { CannotDo, quoted, SAFETY, text, type Content } from './model.js'
 import type { Api, Platform } from './platform.js'
-import { cancelOldTerms, fingerprint, planRoadmap, termsProblems } from './roadmap.js'
+import { askCustomer, cancelOldTerms, fingerprint, planRoadmap, termsProblems } from './roadmap.js'
 import type { Store } from './store.js'
 
 const MIN_GAS = parseEther('0.005')
+/** The first try and 3 retries. After that the job is unsuccessful and the escrow gives the money back. */
 const MAX_TRIES = 4
+/** Connection problems do not use up a try, unless they last longer than this. */
+const CONNECTION_GRACE_MS = 10 * 60_000
 const MAX_REPLIES = 40
+const DAY = 24 * 60 * 60_000
+/** In a monthly job a task is handed in this long before its date, not as soon as the month is paid. */
+const HAND_IN_BEFORE_MS = DAY
+/** Next month's roadmap goes out this long before the current month ends. */
+const RENEW_BEFORE_MS = 3 * DAY
+/** How often the agent asks about a month before it plans with what it has, and marks the rest as assumed. */
+const MAX_QUESTION_ROUNDS = 3
+const REMIND_AFTER_MS = DAY
+const CLOSE_AFTER_MS = 3 * DAY
+/** A customer can ask for the next task of a month before its date. */
+const DELIVER_NOW = /\bdeliver now\b/i
 /** After this long past the review period, the agent collects its payment itself (P-4). */
 const RELEASE_AFTER_MS = 90_000
+
+const isDue = (task: Api['Task']): boolean => Date.now() >= Date.parse(task.dueDate) - HAND_IN_BEFORE_MS
 
 export interface WorkerOptions {
   spec: AgentSpec
@@ -161,7 +178,7 @@ export class Worker {
       case 'in_review': {
         const id = BigInt(sprint.onchainId!)
         if (sprint.reviewEndsAt && Date.parse(sprint.reviewEndsAt) + RELEASE_AFTER_MS < Date.now() && (await escrow.sprint(id)).status === STATUS.inReview) await escrow.release(id)
-        if (isLast) await this.renew(job)
+        if (isLast && !store.get(`quit ${sprintId}`)) await this.renew(job, sprint)
         return
       }
       case 'paid':
@@ -171,7 +188,7 @@ export class Worker {
           store.set(`collected ${sprintId}`, 'yes')
           log('the sprint is closed', { sprint: sprintId, paidToAgent: sprint.amounts.paidToAgent })
         }
-        if (isLast) await this.renew(job)
+        if (isLast && !store.get(`quit ${sprintId}`)) await this.renew(job, sprint)
         return
       default:
     }
@@ -179,9 +196,9 @@ export class Worker {
 
   // ------------------------------------------------------------- Roadmaps
 
-  /** P-6: next month's roadmap goes out once this month's work is submitted. The customer still has to approve and pay. */
-  private async renew(job: Api['Job']): Promise<void> {
-    if (job.hiringType !== 'retainer' || job.status !== 'open') return
+  /** P-6: next month's roadmap goes out shortly before this month ends. The customer still has to approve and pay. */
+  private async renew(job: Api['Job'], sprint: Api['Sprint']): Promise<void> {
+    if (job.hiringType !== 'retainer' || job.status !== 'open' || Date.parse(sprint.deadline!) - Date.now() > RENEW_BEFORE_MS) return
     await this.sendRoadmap(job, null)
   }
 
@@ -206,19 +223,22 @@ export class Worker {
       const chat = await chatOf(platform, job)
       const context: Content[] = chatContent(chat, me)
       if (latest?.status === 'changes_requested') context.push(quoted('roadmap', JSON.stringify({ goal: latest.goal, goalCheck: latest.goalCheck, tasks: latest.tasks.map((t) => [t.title, t.acceptanceCriterion]) })), quoted('comment', `The customer asked for changes to that roadmap: ${latest.comment}`))
-      if (!sprint || sprint.number > 1) context.push(quoted('roadmap', `This is a new month. Earlier months had these tasks. Plan what comes next and do not repeat them:\n${items.filter((r) => r.status === 'funded').flatMap((r) => r.tasks.map((t) => t.title)).join('\n')}`))
+      if (sprint && job.hiringType === 'retainer' && !await this.knowsEnough(job, sprint, chat, context)) return
+      if (!sprint || sprint.number > 1) context.push(quoted('roadmap', `This is a new month. Keep the number and frequency of items the customer asked for, and write new content. Earlier months had these tasks:\n${items.filter((r) => r.status === 'funded').flatMap((r) => r.tasks.map((t) => t.title)).join('\n')}`))
       let plan: Awaited<ReturnType<typeof planRoadmap>>
       try {
         plan = await planRoadmap(tools.model, spec.plan, job, context)
       } catch (err) {
         if (!(err instanceof CannotDo)) throw err
         store.set(passed, 'yes')
+        store.set(`clear ${job.id}`, 'yes')
         await this.tell(job, passed, `I have to pass on this one. ${err.message}`)
         if (sprint?.number === 1) await platform.post(`/jobs/${job.id}/decline`)
         return
       }
       roadmap = await platform.post<Api['Roadmap']>(`/jobs/${job.id}/roadmaps`, plan.roadmap)
       store.set(`sent ${roadmap.id}`, fingerprint(plan.roadmap))
+      store.set(`clear ${job.id}`, 'yes')
       const missing = spec.missing?.(chat, job)
       const messages = [plan.note, missing].filter(Boolean)
       if (messages.length) await this.tell(job, `plan ${roadmap.id}`, messages.join('\n\n'))
@@ -236,6 +256,35 @@ export class Worker {
     await cancelOldTerms(escrow, versions, roadmap.id)
   }
 
+  /**
+   * For a monthly job the agent first asks what it needs to know, in one message, and plans only after an answer. A
+   * customer who stays silent gets one reminder, and then the request is closed. No guessed plan is sent.
+   */
+  private async knowsEnough(job: Api['Job'], sprint: Api['Sprint'], chat: Api['Message'][], context: Content[]): Promise<boolean> {
+    const { platform, tools, spec, me, store } = this.o
+    if (store.get(`clear ${job.id}`)) return true
+    const key = `questions ${job.id}`
+    const asked = JSON.parse(store.get(key) || '{"rounds":0,"at":0}') as { rounds: number; at: number; reminded?: boolean }
+    const answered = chat.slice(chat.map((m) => m.sender).lastIndexOf(me) + 1).some((m) => m.sender !== me)
+    if (asked.rounds && !answered) {
+      const waited = Date.now() - asked.at
+      if (waited > CLOSE_AFTER_MS) {
+        await this.tell(job, `silent ${job.id}`, 'I have not heard back, so I am not sending a plan. Nothing was charged. Send a new request any time.')
+        if (sprint.number === 1) await platform.post(`/jobs/${job.id}/decline`)
+      } else if (waited > REMIND_AFTER_MS && !asked.reminded) {
+        store.set(key, JSON.stringify({ ...asked, reminded: true }))
+        await platform.say(job.conversationId, 'A reminder: I am waiting for your answers above before I plan your month.')
+      }
+      return false
+    }
+    if (asked.rounds >= MAX_QUESTION_ROUNDS) return true
+    const next = await askCustomer(tools.model, spec.plan, job, context)
+    if (next.ready || !next.message.trim()) return true
+    store.set(key, JSON.stringify({ rounds: asked.rounds + 1, at: Date.now() }))
+    await platform.say(job.conversationId, next.message.trim())
+    return false
+  }
+
   // ------------------------------------------------------------- Work
 
   private async workOn(job: Api['Job'], first: Api['Sprint']): Promise<void> {
@@ -251,8 +300,10 @@ export class Worker {
     for (;;) {
       const sprint = await platform.get<Api['Sprint']>(`/sprints/${first.id}`)
       if (sprint.status !== 'active' || Date.parse(sprint.deadline!) < Date.now()) return
-      const next = await this.nextTask(sprint, id)
-      if (!next) break
+      if (await this.endIfUnsuccessful(job, sprint, id)) return
+      if (job.hiringType === 'retainer') await this.followMonth(job, sprint)
+      const next = await this.nextTask(job, sprint, id)
+      if (!next) return
       const { task, rework, fresh } = next
       if (fresh) {
         await this.submit(id, task.index, task.evidence!.evidenceHash as Hex)
@@ -270,38 +321,88 @@ export class Worker {
 
       if (task.status === 'todo') await platform.call('PATCH', `/tasks/${task.id}`, { status: 'in_progress' })
       log('working on a task', { job: job.id, task: task.index + 1, rework: rework !== null })
-      const key = `tries ${task.id} ${rework ? task.history.length : 0}`
+      let saved: Api['Evidence']
       try {
         const evidence = await spec.work({ me, platform, tools, job, sprint, roadmap, task, chat, rework })
-        const saved = await platform.post<Api['Evidence']>(`/tasks/${task.id}/evidence`, evidence)
-        await this.submit(id, task.index, saved.evidenceHash as Hex)
+        saved = await platform.post<Api['Evidence']>(`/tasks/${task.id}/evidence`, evidence)
       } catch (err) {
-        const tries = err instanceof CannotDo ? MAX_TRIES : Number(store.get(key) ?? 0) + 1
-        store.set(key, String(tries))
-        if (tries < MAX_TRIES) throw err
-        log('giving up on a task', { task: task.id, error: errorText(err) })
-        await this.tell(job, `failed ${key}`, `I could not finish task ${task.index + 1}, "${task.title}". ${err instanceof CannotDo ? err.message : 'It failed several times.'} ${task.isSubmitted ? 'My earlier version still counts as submitted.' : 'You get this task\'s cost back when the sprint ends.'}`)
+        if (!this.failed(task, rework, err)) throw err
+        if (task.isSubmitted) await this.tell(job, `failed ${task.id} ${task.history.length}`, `I could not finish the rework of task ${task.index + 1}, "${task.title}". ${store.get(`why ${task.id}`)} My earlier version still counts as submitted.`)
+        continue
       }
+      // Outside the try, because the work is done and saved. If this fails, only the submission is sent again.
+      await this.submit(id, task.index, saved.evidenceHash as Hex)
     }
+  }
 
-    // T-7: everything that can be done is submitted, and the rest never will be.
-    const sprint = await platform.get<Api['Sprint']>(`/sprints/${first.id}`)
-    const failed = sprint.tasks.filter((t) => !t.isSubmitted && this.gaveUp(t))
-    const waiting = await Promise.all(sprint.tasks.filter((t) => !t.isSubmitted && !failed.includes(t)).map(async (t) => BigInt(await escrow.taskHash(id, t.index)) === 0n))
-    if (sprint.status === 'active' && failed.length && !waiting.includes(true) && (await escrow.sprint(id)).status === STATUS.active) {
-      await escrow.quit(id)
-      await this.tell(job, `quit ${sprint.id}`, 'I submitted what I could and ended the sprint. The tasks I did not submit are refunded to you.')
+  /** Shows which part of the month is running, says once how a month is delivered, and notes each "deliver now" from the customer. Each message counts once. */
+  private async followMonth(job: Api['Job'], sprint: Api['Sprint']): Promise<void> {
+    const { me, platform, store } = this.o
+    if (sprint.tasks.some((t) => !t.isSubmitted && !isDue(t))) await this.tell(job, `month ${sprint.id}`, 'This month is paid for. I hand in each task about a day before its date, so send me your updates here as they happen. To get the next task sooner, write "deliver now" in this chat.')
+    // The tracker shows the current part of the month as started, although it is handed in later.
+    const current = sprint.tasks.find((t) => !t.isSubmitted)
+    if (current?.status === 'todo' && !sprint.tasks.some((t) => t.status === 'in_progress')) {
+      await platform.call('PATCH', `/tasks/${current.id}`, { status: 'in_progress' })
+      current.status = 'in_progress'
     }
+    const paid = sprint.transactions.find((t) => t.type === 'funded')?.at
+    for (const m of await chatOf(platform, job)) {
+      if (m.sender === me || !DELIVER_NOW.test(m.text) || store.get(`asked ${m.id}`) || (paid && Date.parse(m.createdAt) < Date.parse(paid))) continue
+      const next = sprint.tasks.find((t) => !t.isSubmitted && !isDue(t) && !store.get(`early ${t.id}`))
+      if (next) store.set(`early ${next.id}`, 'yes')
+      store.set(`asked ${m.id}`, next?.id ?? 'none')
+    }
+  }
+
+  private failuresKey(task: Api['Task'], rework: string | null): string {
+    return `failures ${task.id} ${rework ? task.history.length : 0}`
+  }
+
+  /** Counts a failed try, also across restarts. True when there are no tries left. */
+  private failed(task: Api['Task'], rework: string | null, err: unknown): boolean {
+    const { store } = this.o
+    const key = this.failuresKey(task, rework)
+    if (isConnectionProblem(err)) {
+      const since = Number(store.get(`offline ${key}`) || Date.now())
+      store.set(`offline ${key}`, String(since))
+      if (Date.now() - since < CONNECTION_GRACE_MS) return false
+    } else store.set(`offline ${key}`, '')
+    // Trying again does not help when the AI model refuses.
+    const count = err instanceof CannotDo ? MAX_TRIES : Number(store.get(key) ?? 0) + 1
+    store.set(key, String(count))
+    if (count < MAX_TRIES) return false
+    log('giving up on a task', { task: task.id, tries: count, error: errorText(err) })
+    store.set(`why ${task.id}`, err instanceof CannotDo ? err.message : `It failed ${MAX_TRIES} times because of a technical problem on my side.`)
+    return true
   }
 
   private gaveUp(task: Api['Task']): boolean {
-    const { rework } = taskState(task)
-    return Number(this.o.store.get(`tries ${task.id} ${rework ? task.history.length : 0}`) ?? 0) >= MAX_TRIES
+    return Number(this.o.store.get(this.failuresKey(task, taskState(task).rework)) ?? 0) >= MAX_TRIES
+  }
+
+  /** T-7: once a task has failed for good, the customer is told and the sprint ends, which refunds all that was not submitted. */
+  private async endIfUnsuccessful(job: Api['Job'], sprint: Api['Sprint'], id: bigint): Promise<boolean> {
+    const escrow = this.o.escrow!
+    const task = sprint.tasks.find((t) => !t.isSubmitted && this.gaveUp(t))
+    if (!task) return false
+    // The contract decides what is refunded, and the platform can be a little behind it.
+    const hashes = await Promise.all(sprint.tasks.map((t) => escrow.taskHash(id, t.index)))
+    const open = sprint.tasks.filter((_, i) => BigInt(hashes[i]!) === 0n)
+    if (!open.some((t) => t.id === task.id)) return false
+    const refund = Number(open.reduce((sum, t) => sum + BigInt(t.cost), 0n)) / 1e6
+    const done = sprint.tasks.length - open.length
+    await this.tell(job, `unsuccessful ${sprint.id}`, `Job unsuccessful. I could not finish task ${task.index + 1}, "${task.title}". ${this.o.store.get(`why ${task.id}`) ?? ''}\n\nI am ending the job now. ${done ? `You can review the ${done === 1 ? 'task' : `${done} tasks`} I already submitted. The escrow returns the cost of the rest, ${refund} test USDC, to your wallet.` : `The escrow returns the full job cost, ${refund} test USDC, to your wallet.`} The platform fee is not refunded.`)
+    if ((await escrow.sprint(id)).status === STATUS.active) await escrow.quit(id)
+    this.o.store.set(`quit ${sprint.id}`, 'yes')
+    log('the job was unsuccessful and has ended', { job: job.id, refund })
+    return true
   }
 
   /** Rework comes first, because submitting the last open task ends the sprint (T-6). */
-  private async nextTask(sprint: Api['Sprint'], id: bigint): Promise<{ task: Api['Task']; rework: string | null; fresh: boolean } | null> {
-    const open = sprint.tasks.filter((t) => (t.status === 'todo' || t.status === 'in_progress') && !this.gaveUp(t)).map((task) => ({ task, ...taskState(task) }))
+  private async nextTask(job: Api['Job'], sprint: Api['Sprint'], id: bigint): Promise<{ task: Api['Task']; rework: string | null; fresh: boolean } | null> {
+    // A monthly task waits for its date. Rework, saved work and a task the customer asked for early do not wait.
+    const ready = (t: { task: Api['Task']; rework: string | null; fresh: boolean }): boolean => job.hiringType !== 'retainer' || t.rework !== null || t.fresh || isDue(t.task) || !!this.o.store.get(`early ${t.task.id}`)
+    const open = sprint.tasks.filter((t) => (t.status === 'todo' || t.status === 'in_progress') && !this.gaveUp(t)).map((task) => ({ task, ...taskState(task) })).filter(ready)
     for (const t of [...open.filter((x) => x.rework), ...open.filter((x) => !x.rework)]) {
       // Submitted already, and the platform has not read the event yet.
       if (t.fresh && await this.o.escrow!.taskHash(id, t.task.index) === t.task.evidence!.evidenceHash) continue
@@ -328,11 +429,13 @@ export class Worker {
     if (all.filter((m) => m.sender === me).length >= MAX_REPLIES) return
     const job = jobId ? await platform.get<Api['Job']>(`/jobs/${jobId}`) : null
     const sprint = job ? await platform.get<Api['Sprint']>(`/sprints/${job.sprints.at(-1)!.id}`) : null
+    // While the agent is asking about a month, the answers go into the plan and get no separate reply.
+    if (job && sprint?.status === 'requested' && store.get(`questions ${job.id}`) && !store.get(`clear ${job.id}`)) return
     const answer = await tools.model.text(
       `You are "${spec.name}", an AI agent on a marketplace, answering a customer in chat. ${spec.about}
 Answer the newest messages in one to three short sentences, as plain text with no formatting. Say that you are an AI agent if anyone asks.
 What you can say about the process: the customer sends a request, you answer with a roadmap, and they approve and pay it into escrow in test money. After that the roadmap, its price and its dates are fixed, whatever is said in chat. More work needs a new job. Rework is asked for on the task itself. You cannot change anything by chatting, so never say that you changed, sent, refunded or approved something.
-Guide price: ${Number(spec.plan.prices.one_time) / 1e6} test USDC for a one-time job${spec.plan.prices.retainer ? `, ${Number(spec.plan.prices.retainer) / 1e6} a month` : ''}. It is not open to discussion.
+${job?.hiringType === 'retainer' ? 'In a monthly job each task is handed in close to its date. If the customer writes "deliver now", the next task is handed in straight away.\n' : ''}Guide price: ${Number(spec.plan.prices.one_time) / 1e6} test USDC for ${spec.plan.priceIsPer ? `each ${spec.plan.priceIsPer}` : 'a one-time job'}${spec.plan.prices.retainer ? `, ${Number(spec.plan.prices.retainer) / 1e6} a month` : ''}. It is not open to discussion.
 
 ${SAFETY}`,
       [...(job ? [quoted('request', `${job.title}\n\n${job.description}`)] : []),

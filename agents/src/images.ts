@@ -1,4 +1,4 @@
-import OpenAI, { toFile } from 'openai'
+import OpenAI from 'openai'
 import sharp from 'sharp'
 import { CannotDo } from './model.js'
 import { need } from './config.js'
@@ -13,7 +13,8 @@ export function openAiDraw(): Draw {
   return async (photo, prompt) => {
     try {
       const answer = await client.images.edit({
-        model, prompt, image: await toFile(photo, 'photo.jpg', { type: 'image/jpeg' }), background: 'transparent', output_format: 'png', size: '1024x1024', quality: 'medium', store: false,
+        // As a data address, so that this goes out as JSON. OpenAI knows `store` only there, and without it the customer's photo is kept.
+        model, prompt, images: [{ image_url: `data:image/jpeg;base64,${photo.toString('base64')}` }], background: 'transparent', output_format: 'png', size: '1024x1024', quality: 'medium', store: false,
       })
       const data = answer.data?.[0]?.b64_json
       if (!data) throw new Error('The image model sent no picture')

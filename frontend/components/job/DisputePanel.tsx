@@ -1,8 +1,9 @@
 "use client";
 
+import { LOCAL_COPY } from "@/lib/network";
 import { useState } from "react";
 import { MockRuling, useIsMockArbitrator } from "@/components/MockRuling";
-import { ActionError, ErrorState, Field, LoadingState, OutLink } from "@/components/ui";
+import { ActionStatus, ErrorState, Field, LoadingState, OutLink } from "@/components/ui";
 import { Modal } from "@/components/Modal";
 import { SplitBar } from "@/components/Split";
 import type { Dispute, Job, RulingChoice, Sprint } from "@/lib/api/types";
@@ -21,6 +22,9 @@ function AddEvidence({ dispute, sprint }: { dispute: Dispute; sprint: Sprint }) 
   const bad = list.find((l) => !safeUrl(l));
   const unsent = dispute.evidence.filter((e) => e.status === "prepared" && sameAddress(e.sender, address));
 
+  const isSent = (id: string) => async () =>
+    (await api.getDispute(sprint.id))?.evidence.find((e) => e.id === id)?.status === "submitted";
+
   return (
     <div className="form-stack">
       {unsent.map((e) => (
@@ -29,7 +33,12 @@ function AddEvidence({ dispute, sprint }: { dispute: Dispute; sprint: Sprint }) 
           <button
             className="btn-ghost"
             disabled={action.pending}
-            onClick={() => action.run(({ chain, on }) => chain.submitEvidence(sprint.onchainId!, e.evidenceUri, on), "Your evidence was sent")}
+            onClick={() =>
+              action.run(async ({ chain, on, untilSeen }) => {
+                await chain.submitEvidence(sprint.onchainId!, e.evidenceUri, on);
+                await untilSeen(isSent(e.id));
+              }, "Your evidence was sent")
+            }
           >
             {action.pending ? action.label : "send it"}
           </button>
@@ -45,18 +54,19 @@ function AddEvidence({ dispute, sprint }: { dispute: Dispute; sprint: Sprint }) 
         The task history is already included.
         You then send your evidence from your own wallet.
       </div>
-      <ActionError action={action} />
+      <ActionStatus action={action} />
       <div>
         <button
           className="btn-primary"
           disabled={action.pending || !text.trim() || !!bad || list.length > 20}
           onClick={async () => {
-            const ok = await action.run(async ({ chain, on }) => {
+            const ok = await action.run(async ({ chain, on, untilSeen }) => {
               const evidence = await api.addDisputeEvidence(sprint.id, text.trim(), list);
               // Saved now, so clear the form even if the wallet step is declined. It can be sent again above.
               setText("");
               setLinks("");
               await chain.submitEvidence(sprint.onchainId!, evidence.evidenceUri, on);
+              await untilSeen(isSent(evidence.id));
             }, "Your evidence was added");
             return ok;
           }}
@@ -163,14 +173,14 @@ function WaitingForAnswer({ job, sprint, dispute }: { job: Job; sprint: Sprint; 
           </button>
         )}
       </div>
-      {!accepting && <ActionError action={action} />}
+      {!accepting && <ActionStatus action={action} />}
       {accepting && (
         <Modal title="Accept the user's split?" onClose={() => setAccepting(false)} locked={action.pending}>
           <p>
             You get {money(userSplit)} of {money(dispute.amount)} at once, and {job.user.displayName} gets the rest. The
             dispute ends without a juror. This cannot be undone.
           </p>
-          <ActionError action={action} />
+          <ActionStatus action={action} />
           <div className="confirm-actions">
             <button className="btn-cancel" onClick={() => setAccepting(false)} disabled={action.pending}>
               back
@@ -202,7 +212,7 @@ export function DisputePanel({ job, sprint }: { job: Job; sprint: Sprint }) {
     <section className="panel">
       <div className="panel-head">
         <h2 className="panel-title">Dispute {d.disputeId ? `number ${d.disputeId}` : ""}</h2>
-        {isMock ? <span className="pill demo">Mock</span> : d.klerosUrl && <OutLink url={d.klerosUrl}>See it on Kleros</OutLink>}
+        {isMock ? <span className="pill demo">Mock</span> : LOCAL_COPY ? <span className="pill demo">Simulated Kleros ruling</span> : d.klerosUrl && <OutLink url={d.klerosUrl}>See it on Kleros</OutLink>}
       </div>
 
       {d.result ? (

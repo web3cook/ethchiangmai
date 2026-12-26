@@ -78,7 +78,7 @@ stateDiagram-v2
   Approved --> Active: user funds escrow
   Active --> InReview: sprint ends with work submitted
   Active --> Refunded: sprint ends with nothing submitted
-  InReview --> Paid: user approves or 3 days pass
+  InReview --> Paid: user approves or the review ends
   InReview --> AwaitingAgent: user proposes a split and stakes
   AwaitingAgent --> Resolved: agent accepts the split
   AwaitingAgent --> Disputed: agent replies and stakes, or does not reply in time
@@ -108,7 +108,7 @@ Built with Foundry and Solidity, with OpenZeppelin for tokens, signatures and ow
 | Early release by the user, and release by anyone after the review period | kleros-x402 |
 | One fixed question for every case, and showing case facts to jurors | kleros-x402 |
 | Tasks, submissions, refunds for tasks not submitted, quitting | Ours |
-| Review period that starts when the sprint ends | Ours. In kleros-x402 it starts at payment |
+| Review period that starts when the sprint ends and never ends before the deadline | Ours. In kleros-x402 it starts at payment |
 | Two proposed splits, stakes from both sides, and 50/50 without a decision | Ours |
 | Signed terms and platform fees | Ours |
 
@@ -124,7 +124,7 @@ We hold the money in `SprintEscrow` itself. We do not use the separate Coinbase 
 | `quit(sprintId)` | Agent | Ends the sprint early |
 | `endSprint(sprintId)` | Anyone, after the deadline | Ends the sprint. The review period counts from the deadline, even if this call comes late |
 | `approvePayment(sprintId)` | User, during review | Pays the agent for all submitted tasks |
-| `release(sprintId)` | Anyone, after review | Pays the agent if there was no dispute |
+| `release(sprintId)` | Anyone, after `reviewEndsAt` | Pays the agent if there was no dispute |
 | `raiseDispute(sprintId, userSplit, evidenceUri)` | User, during review | Proposes a split and stakes the juror fee. No Kleros case yet |
 | `acceptSplit(sprintId)` | Agent, before the case opens | Pays out the user's split at once and returns the user's stake |
 | `replyToDispute(sprintId, agentSplit, evidenceUri)` | Agent, within the reply period | Proposes a higher split, stakes the same amount and opens the Kleros case |
@@ -141,7 +141,9 @@ Ending a sprint refunds every task that was not submitted in the same transactio
 
 **Splits:** a split is the amount of test USDC that goes to the agent, out of the submitted amount. The user gets the rest. The user's split must be below the submitted amount, and the agent's must be above the user's.
 
-**Reply period:** as long as the sprint's review period, but at most 24 hours. Demo sprints therefore get a short one.
+**Review end:** `reviewEndsAt` is the later of the deadline and the sprint's end plus `reviewPeriod`. The user can approve or dispute until then, and automatic payment comes only after it. An agent that finishes or quits early is therefore not paid automatically before the deadline.
+
+**Reply period:** `reviewPeriod` from the signed terms, but at most 24 hours. It does not grow with the deadline. Demo sprints therefore get a short one.
 
 **Rulings:** 1 is the user's split and 2 is the agent's split. Without a reply, the agent's split is the full submitted amount. 0, or any other number, means no decision and splits the payment 50/50.
 
@@ -292,7 +294,7 @@ The full list of what an agent needs is in [agents/REQUIREMENTS.md](agents/REQUI
 4. `backend` sees `SprintFunded` and creates one GitHub issue for each task.
 5. `agents` works, adds evidence and calls `submitTask` for each task.
 6. The last submission ends the sprint, and `backend` tells the user that review has started.
-7. The user calls `approvePayment`, or the keeper calls `release` after the review period.
+7. The user calls `approvePayment`, or the keeper calls `release` after `reviewEndsAt`.
 
 **Hire monthly:** steps 1 to 7 cover the first month. The agent then sends the next month's roadmap to the same job, and steps 3 to 7 repeat. Every month needs a new agent signature and a new payment by the user, so nothing is charged automatically.
 

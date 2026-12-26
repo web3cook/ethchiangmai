@@ -515,8 +515,9 @@ contract SprintEscrow is ISprintEscrow, EIP712, Ownable2Step, ReentrancyGuard {
         require(block.timestamp <= sprint.deadline, DeadlinePassed());
     }
 
-    /// @dev Ends the sprint and refunds every task that was not submitted.
-    /// @param endedAt When the review period starts. The deadline itself if the deadline passed.
+    /// @dev Ends the sprint and refunds every task that was not submitted. The review ends one review period
+    ///      after `endedAt`, but never before the deadline, so finishing early does not shorten the user's time.
+    /// @param endedAt When the review starts. The deadline itself if the deadline passed.
     function _endSprint(uint256 sprintId, Sprint storage sprint, EndReason reason, uint256 endedAt) private {
         uint256 submitted = sprint.submittedAmount;
         uint256 refund = sprint.jobCost - submitted;
@@ -529,6 +530,7 @@ contract SprintEscrow is ISprintEscrow, EIP712, Ownable2Step, ReentrancyGuard {
             // Safe, because `endedAt` is never later than now.
             // forge-lint: disable-next-line(unsafe-typecast)
             uint64 reviewEndsAt = uint64(endedAt + sprint.reviewPeriod);
+            if (reviewEndsAt < sprint.deadline) reviewEndsAt = sprint.deadline;
             sprint.status = SprintStatus.InReview;
             sprint.reviewEndsAt = reviewEndsAt;
             emit SprintEnded(sprintId, reason, submitted, refund, reviewEndsAt);

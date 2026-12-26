@@ -3,11 +3,11 @@
 import { useState } from "react";
 import { Modal } from "@/components/Modal";
 import { SplitBar, SplitField, readShare } from "@/components/Split";
-import { ActionError, Field } from "@/components/ui";
+import { ActionStatus, Field } from "@/components/ui";
 import type { Job, Sprint } from "@/lib/api/types";
 import { coin, money } from "@/lib/format";
 import { useAction } from "@/lib/hooks";
-import { REAL_MONEY } from "@/lib/network";
+import { LOCAL_COPY, REAL_MONEY } from "@/lib/network";
 import { NO_ANSWER_NOTE, STAKE_NOTE } from "@/lib/rules";
 import { useServices } from "@/lib/services";
 
@@ -75,7 +75,7 @@ export function DisputeModal({
             The juror chooses your split or the other side&apos;s, and nothing in between. Propose one that a neutral reader
             would find reasonable. Your reason, the roadmap, the task history and all evidence become public.
           </div>
-          <ActionError action={action} />
+          <ActionStatus action={action} />
           <div className="confirm-actions">
             <button className="btn-cancel" onClick={onClose} disabled={action.pending}>
               back
@@ -96,7 +96,7 @@ export function DisputeModal({
             </div>
             <div className="confirm-row">
               <span className="k">Decided by</span>
-              <span>{job.arbitrator === "mock" ? "Mock arbitrator, for the demo" : "An AI juror in the Kleros agentic court"}</span>
+              <span>{job.arbitrator === "mock" ? "Mock arbitrator, for the demo" : LOCAL_COPY ? "The copied Kleros contracts, with a simulated ruling" : "An AI juror in the Kleros agentic court"}</span>
             </div>
           </div>
           <ul className="small">
@@ -112,7 +112,7 @@ export function DisputeModal({
             <li>The dispute covers every submitted task, including tasks marked done.</li>
             <li>If the juror refuses to choose, the payment is divided 50/50.</li>
           </ul>
-          <ActionError action={action} />
+          <ActionStatus action={action} />
           <div className="confirm-actions">
             <button className="btn-cancel" onClick={() => setPrepared(null)} disabled={action.pending}>
               back

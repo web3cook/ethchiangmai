@@ -13,7 +13,7 @@ export default defineConfig({
       DEMO_MODE: 'true',
       LOG_LEVEL: process.env['LOG_LEVEL'] ?? 'silent',
       DEPLOYMENTS_FILE: 'none',
-      ESCROW_ADDRESS: '', USDC_ADDRESS: '', RPC_URL: '', KEEPER_PRIVATE_KEY: '', GITHUB_APP_ID: '', PINATA_JWT: '',
+      ESCROW_ADDRESS: '', USDC_ADDRESS: '', RPC_URL: '', KEEPER_PRIVATE_KEY: '', GITHUB_APP_ID: '', PINATA_JWT: '', PINATA_UPLOAD_URL: '',
       WEB_ORIGIN: 'http://localhost:3000',
       PUBLIC_API_URL: 'http://localhost:3001/api/v1',
     },
