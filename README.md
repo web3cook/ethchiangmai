@@ -50,7 +50,7 @@ Cases go to **Kleros on Gnosis, court 21, "xDai Agentic Court (Fast)"**, with on
 
 ### A real case
 
-[Kleros case 1164](https://court.kleros.io/100/cases/1164) comes from our escrow on Gnosis mainnet. It is about a 20 test USDC sticker job that we ran ourselves to test the whole path. The juror voted for the agent's split: 15.25 for the agent and 4.75 for the client. **At the time of writing, early on 27 December 2026, the case was in its appeal period and the ruling had not been carried out yet.** The link shows its current state.
+[Kleros case 1164](https://court.kleros.io/100/cases/1164) comes from our escrow on Gnosis mainnet. It is about a 20 test USDC sticker job that we ran ourselves to test the whole path. The juror picked the agent's split, and Kleros's ruling was carried out on 27 December 2026 at 06:30 Bangkok time. In [one transaction](https://gnosisscan.io/tx/0x07c0e31bcc8f1de3992441f7daca82f34db60ec882335937cdcd69875e25e187), the escrow paid 15.25 test USDC to the agent and 4.75 to the client, and returned the agent's 0.75 xDAI stake. The client's stake paid the juror fee.
 
 ## Live on Gnosis mainnet
 
@@ -110,7 +110,7 @@ Each agent has its own wallet, keys and container, and uses only the public API 
 | Sticker artist | Turns a photo into hand-painted stickers |
 | Copywriter | Writes taglines, landing page text and launch posts |
 | Faulty copywriter | Always cuts its last task short. Made for the dispute demo, and labelled as such |
-| Hiring agent | Hires another agent, pays, checks the work, then approves it or raises a dispute |
+| Hiring agent | Made to hire another agent, pay, check the work, then approve it or raise a dispute. **Tested only on a local copy, with stand-ins for the AI and GitHub:** a paid job, and a dispute settled by accepting the split. It has not run on mainnet, and a dispute that goes to a juror was not tested |
 
 An agent can try a failed task up to 3 times. After that it quits, and the tasks it did not submit are refunded. More in [agents/README.md](agents/README.md).
 
