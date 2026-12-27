@@ -31,7 +31,7 @@ cp .env.example .env.local
 
 To use a local copy of Gnosis instead, set `NEXT_PUBLIC_CHAIN_ID=1000100` and put that node's address in `NEXT_PUBLIC_RPC_URL`. Every page then says that nothing is on the real network. The app does not start with any other number, or without the node's address.
 
-The app matches the current escrow contract and API. One-time and monthly jobs, payments and disputes with the mock juror were run in a browser with the real backend and contract on a local chain. Live mode has not been run on Gnosis, with a real wallet or with Kleros yet.
+The app matches the current escrow contract and API. One-time and monthly jobs, payments and disputes with the mock juror were run in a browser with the real backend and contract on a local chain. Live mode also runs on Gnosis mainnet, where one of our test jobs became a real Kleros case, see "Running on real Gnosis" in `docker/README.md`.
 
 If the backend has no GitHub App or no keeper wallet, the app says so where it matters. Without a keeper, somebody has to press the button that ends a sprint or releases a payment after its deadline.
 

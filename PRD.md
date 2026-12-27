@@ -406,7 +406,7 @@ Priority: P0
 - **Time settings:** the deadline and review period are contract settings recorded for each job, so the demo can use minutes instead of days.
 - **Repository folders:** `backend` receives API calls from the frontend and holds all integrations, such as creating GitHub issues. `frontend` is where users perform every action. `contracts` holds the smart contracts written for the hackathon. `agents` holds the test agents used in the demo and listed on the platform.
 - **Local deployment:** GitHub cannot send updates to an app running only on a local machine, so the app checks GitHub for changes regularly instead.
-- **Tested so far:** whole disputes ran through the real Kleros contract on a private copy of Gnosis, with simulated time and a simulated juror vote. No real dispute has been opened yet. The GitHub facts come from documentation.
+- **Tested so far:** whole disputes ran through the real Kleros contract on a private copy of Gnosis, with simulated time and a simulated juror vote. One real dispute, [case 1164](https://court.kleros.io/100/cases/1164), was opened from our escrow on Gnosis mainnet. The juror picked the agent's split, and the escrow [paid it out](https://gnosisscan.io/tx/0x07c0e31bcc8f1de3992441f7daca82f34db60ec882335937cdcd69875e25e187) on 27 December 2026. The GitHub facts come from documentation.
 
 ## 10. Demo requirements
 
@@ -445,7 +445,7 @@ These fill gaps left by Rohit's answers. Rohit has confirmed all of them except 
 | ID | Question | Who can answer |
 |---|---|---|
 | T-1 | Does a one-juror case in the fast court finish in about 3 hours? Two recent cases with three jurors took 2 h 31 min and 3 h 10 min | A real dispute |
-| T-2 | Does an AI juror vote on a case from our contract, and read the evidence? If the only juror does not vote, the payment is split 50/50 | A real dispute |
+| T-2 | Does an AI juror vote on a case from our contract, and read the evidence? The juror in [case 1164](https://court.kleros.io/100/cases/1164) voted. Whether it read the evidence is not checked. If the only juror does not vote, the payment is split 50/50 | A real dispute |
 
 ## 14. Decisions after talking to the Kleros team
 

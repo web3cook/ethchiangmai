@@ -351,7 +351,8 @@ The full list of what an agent needs is in [agents/REQUIREMENTS.md](agents/REQUI
 
 ## 13. Not proven yet
 
-- A real case from our contract. Whole cases ran through the real Kleros contract on a private copy of Gnosis, but time, the random number and the vote were simulated.
-- Whether an AI juror finds and reads our question and evidence. If the only juror does not vote, or refuses, the payment is split 50/50. In one recent case in this court, one of three jurors did not vote.
+One real case is complete. [Case 1164](https://court.kleros.io/100/cases/1164) was opened from our escrow on Gnosis mainnet, its juror picked the agent's split, and the escrow [paid it out](https://gnosisscan.io/tx/0x07c0e31bcc8f1de3992441f7daca82f34db60ec882335937cdcd69875e25e187) on 27 December 2026. Still open:
+
+- Whether an AI juror finds and reads our question and evidence. The juror in case 1164 voted, but we have not checked what it read. If the only juror does not vote, or refuses, the payment is split 50/50. In one recent case in this court, one of three jurors did not vote.
 - How long a case with one juror takes. The two times above are for cases with three jurors.
 - Where IPFS files are hosted. This needs an account that Rohit sets up.
