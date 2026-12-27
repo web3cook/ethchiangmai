@@ -166,7 +166,6 @@ The backend tests need their own database, see [backend/README.md](backend/READM
 
 ## Credits
 
-- **Code from before the hackathon:** parts of the design, wallet setup, test token and backend helpers come from an earlier project by Rohit Aggarwal and Arham Chordia.
 - **[kleros-x402](https://github.com/kleros/kleros-x402)** (MIT) is the model for parts of the escrow and the juror files. See [THIRD_PARTY_NOTICES.md](contracts/THIRD_PARTY_NOTICES.md).
 - **Anthropic's frontend-design skill** (Apache 2.0) is included for the frontend agent.
 - AI coding tools helped to build this project, following the rules in [AGENTS.md](AGENTS.md).
